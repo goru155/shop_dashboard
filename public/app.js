@@ -6,6 +6,7 @@ import {
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+import { createAdminNotificationsController } from "./adminNotifications.js";
 
 /* FIREBASE CONFIG */
 const env = (typeof window !== "undefined" && window.__ENV__) ? window.__ENV__ : {};
@@ -2114,11 +2115,13 @@ window.acceptOrder = async function (orderId) {
 
     order.orderStatus = "accepted";
     order.inventoryDeducted = true;
+    syncOrdersUiAfterMutation();
     alert("Order accepted and inventory deducted successfully.");
   } catch (error) {
     if (error.message === "ORDER_ALREADY_DEDUCTED") {
       order.orderStatus = "accepted";
       order.inventoryDeducted = true;
+      syncOrdersUiAfterMutation();
       alert("This order has already been accepted and inventory was deducted.");
     } else if (error.message && error.message.includes("Insufficient stock")) {
       alert(`Cannot accept order: ${error.message}`);
@@ -2155,8 +2158,12 @@ window.rejectOrder = async function (orderId) {
       });
       order.orderStatus = "rejected";
       order.inventoryDeducted = false;
+      syncOrdersUiAfterMutation();
       alert("Order marked as rejected and inventory restored if it had already been reduced.");
     } else {
+      order.orderStatus = "rejected";
+      order.inventoryDeducted = false;
+      syncOrdersUiAfterMutation();
       alert("This local order was only marked as rejected in the admin view.");
     }
   } catch (error) {
@@ -2256,6 +2263,27 @@ window.showOrderDetails = function (orderId) {
   modal.style.display = "block";
 };
 
+let activeOrdersRenderer = null;
+let activeOrdersErrorHandler = null;
+let activeOrdersMessageHandler = null;
+
+const adminNotifController = createAdminNotificationsController({
+  escapeHtml,
+  inlineArg,
+  formatOrderDate,
+  formatCurrency,
+  normalizeCustomerName,
+  onAcceptOrder: (orderKey) => window.acceptOrder(orderKey),
+  onRejectOrder: (orderKey) => window.rejectOrder(orderKey),
+});
+
+function syncOrdersUiAfterMutation() {
+  adminNotifController.updateOrders(window.ordersCache);
+  if (typeof activeOrdersRenderer === "function") {
+    activeOrdersRenderer(window.ordersCache);
+  }
+}
+
 function initOrdersPage() {
   const pendingTableBody = document.getElementById("pendingOrdersTableBody");
   const acceptedTableBody = document.getElementById("acceptedOrdersTableBody");
@@ -2340,6 +2368,38 @@ function initOrdersPage() {
     renderOrderRows(orders, rejectedTableBody, "rejected");
   };
 
+  const orderTables = [pendingTableBody, acceptedTableBody, rejectedTableBody];
+  const showOrdersMessage = (message, color = "#64748b") => {
+    orderTables.forEach(tableBody => {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 7;
+      cell.style.cssText = `text-align:center;padding:24px;color:${color};`;
+      cell.textContent = message;
+      row.appendChild(cell);
+      tableBody.replaceChildren(row);
+    });
+  };
+
+  activeOrdersRenderer = renderOrders;
+  activeOrdersMessageHandler = showOrdersMessage;
+  activeOrdersErrorHandler = (error) => {
+    showOrdersMessage(
+      `Unable to load orders (${error.code || "unknown Firestore error"}). Check Firestore rules and the selected database.`,
+      "#b91c1c"
+    );
+  };
+
+  renderOrders(mergeOrders([]));
+}
+
+if (document.getElementById("pendingOrdersTableBody")) {
+  initOrdersPage();
+}
+
+function initSharedAdminOrdersListener() {
+  if (!document.querySelector("header nav")) return;
+
   const normalizeExistingOrderNames = async (orders) => {
     const updates = orders
       .filter(order => !!order.id && String(order.customer?.email || '').trim())
@@ -2369,22 +2429,7 @@ function initOrdersPage() {
     }
   };
 
-  renderOrders(mergeOrders([]));
-
   let unsubscribeOrders = null;
-  const orderTables = [pendingTableBody, acceptedTableBody, rejectedTableBody];
-  const showOrdersMessage = (message, color = "#64748b") => {
-    orderTables.forEach(tableBody => {
-      const row = document.createElement("tr");
-      const cell = document.createElement("td");
-      cell.colSpan = 7;
-      cell.style.cssText = `text-align:center;padding:24px;color:${color};`;
-      cell.textContent = message;
-      row.appendChild(cell);
-      tableBody.replaceChildren(row);
-    });
-  };
-
   const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
     if (unsubscribeOrders) {
       unsubscribeOrders();
@@ -2392,33 +2437,35 @@ function initOrdersPage() {
     }
 
     if (!user) {
-      window.ordersCache = [];
-      showOrdersMessage("Sign in to load orders.");
+      window.ordersCache = mergeOrders([]);
+      adminNotifController.updateOrders(window.ordersCache);
+      activeOrdersMessageHandler?.("Sign in to load orders.");
       return;
     }
 
     unsubscribeOrders = onSnapshot(collection(db, "orders"), async (snapshot) => {
       const firestoreOrders = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
-      await normalizeExistingOrderNames(firestoreOrders);
-      renderOrders(mergeOrders(firestoreOrders));
+      if (document.getElementById("pendingOrdersTableBody")) {
+        await normalizeExistingOrderNames(firestoreOrders);
+      }
+      const merged = mergeOrders(firestoreOrders);
+      window.ordersCache = merged;
+      adminNotifController.updateOrders(merged);
+      activeOrdersRenderer?.(merged);
     }, (error) => {
       console.error("Orders snapshot failed:", error);
-      showOrdersMessage(
-        `Unable to load orders (${error.code || "unknown Firestore error"}). Check Firestore rules and the selected database.`,
-        "#b91c1c"
-      );
+      activeOrdersErrorHandler?.(error);
     });
   });
 
   window.addEventListener("pagehide", () => {
     unsubscribeAuth();
     if (unsubscribeOrders) unsubscribeOrders();
+    adminNotifController.destroy();
   }, { once: true });
 }
 
-if (document.getElementById("pendingOrdersTableBody")) {
-  initOrdersPage();
-}
+initSharedAdminOrdersListener();
 
 /* ================= SHOP LOCATION & GEOFENCE SETTINGS ================= */
 const DEFAULT_SHOP_LAT = parseFloat(window.__ENV__?.VITE_SHOP_LAT) || 28.6139;
