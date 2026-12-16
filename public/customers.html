@@ -1,58 +1,65 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Customers</title>
+  <title>GTraders — Customers</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="shortcut icon" href="/favicon.ico">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="nav.css">
 
   <style>
     body {
-      font-family: "Segoe UI", Arial, sans-serif;
+      font-family: var(--gt-font-body);
+      background: #ffffff;
     }
 
-    .card{
-      background:white;
-      padding:25px;
-      border-radius:10px;
-      max-width:700px;
-      margin:40px auto;
-      box-shadow:0 4px 10px rgba(0,0,0,0.08);
+    .card {
+      background: #f5f5f5;
+      padding: 25px;
+      border-radius: 10px;
+      max-width: 700px;
+      margin: 40px auto;
+      border: 1px solid #e2e8ec;
+      box-shadow: 0 4px 10px rgba(21,41,50,0.06);
     }
 
-    h2{
-      margin-bottom:20px;
-      color:#6b3fa0;
+    h2 {
+      margin-bottom: 20px;
+      color: #152932;
     }
 
-    input{
-      padding:10px;
-      width:65%;
-      border:1px solid #ddd;
-      border-radius:6px;
-      outline:none;
-      font-family: "Segoe UI", Arial, sans-serif;
+    input {
+      padding: 10px;
+      width: 65%;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      outline: none;
+      font-family: inherit;
     }
 
-    button{
-      background:#6b3fa0;
-      color:white;
-      border:none;
-      padding:9px 18px;
-      border-radius:6px;
-      cursor:pointer;
-      margin-left:8px;
-      font-family: "Segoe UI", Arial, sans-serif;
-      font-weight: 500;
+    button {
+      background: #152932;
+      color: white;
+      border: none;
+      padding: 9px 18px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-left: 8px;
+      font-family: inherit;
+      font-weight: 600;
     }
 
-    button:hover{
-      background:#5a3387;
+    button:hover {
+      background: #1e3945;
     }
 
     .table-container {
       max-height: 450px;
       overflow-y: auto;
-      border: 1px solid #ddd;
+      border: 1px solid #e2e8ec;
       margin-top: 20px;
       border-radius: 8px;
       width: 100%;
@@ -71,26 +78,27 @@
     }
 
     th {
-      background: #6b3fa0;
+      background: #152932;
       color: white;
       position: sticky;
       top: 0;
     }
 
-    tr:nth-child(even){
-      background: #f9f9f9;
+    tr:nth-child(even) {
+      background: #f5f5f5;
     }
-
   </style>
 </head>
 <body>
 
 <header>
-  <h3>Shop Admin</h3>
+  <h3 class="admin-brand">G<span>Traders</span> <small>Admin</small></h3>
   <nav>
+    <a href="dashboard.html">Dashboard</a>
     <a href="inventory.html">Inventory</a>
     <a href="customers.html">Customers</a>
     <a href="billing.html">Billing</a>
+    <a href="orders.html">Orders</a>
     <a href="#" onclick="logout()" style="color: #ffcccc;">Logout</a>
   </nav>
 </header>

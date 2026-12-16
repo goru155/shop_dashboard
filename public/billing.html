@@ -1,7 +1,12 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Billing</title>
+  <title>GTraders — Billing</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="shortcut icon" href="/favicon.ico">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="nav.css">
 
@@ -10,117 +15,120 @@
 
   <style>
     body {
-      font-family: "Segoe UI", Arial, sans-serif;
+      font-family: var(--gt-font-body);
+      background: #ffffff;
     }
 
-    .table-container{
-      max-height:450px;
-      overflow-y:auto;
-      border:1px solid #ddd;
-      margin-top:15px;
-      border-radius:8px;
-      width:100%;
+    .table-container {
+      max-height: 450px;
+      overflow-y: auto;
+      border: 1px solid #e2e8ec;
+      margin-top: 15px;
+      border-radius: 8px;
+      width: 100%;
     }
 
-    table{
-      width:100%;
-      border-collapse:collapse;
-      background:white;
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: white;
     }
 
-    th,td{
-      padding:12px;
-      border-bottom:1px solid #eee;
-      text-align:center;
+    th, td {
+      padding: 12px;
+      border-bottom: 1px solid #eee;
+      text-align: center;
     }
 
-    th{
-      background:#6b3fa0;
-      color:white;
-      position:sticky;
-      top:0;
+    th {
+      background: #152932;
+      color: white;
+      position: sticky;
+      top: 0;
     }
 
-    button{
-      background:#6b3fa0;
-      color:white;
-      border:none;
-      padding:7px 18px;
-      border-radius:6px;
-      cursor:pointer;
-      margin:4px;
-      font-family: "Segoe UI", Arial, sans-serif;
-      font-weight: 500;
+    button {
+      background: #152932;
+      color: white;
+      border: none;
+      padding: 7px 18px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin: 4px;
+      font-family: inherit;
+      font-weight: 600;
     }
 
     button:hover {
-      background: #5a3387;
+      background: #1e3945;
     }
 
-    .modal{
-      display:none;
-      position:fixed;
-      left:0;
-      top:0;
-      width:100%;
-      height:100%;
-      background:rgba(0,0,0,.4);
+    .modal {
+      display: none;
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(21,41,50,0.5);
     }
 
-    .modal-content{
-      background:white;
-      padding:20px;
-      margin:60px auto;
-      width:80%;
-      border-radius:10px;
-      max-height:80%;
-      overflow:auto;
+    .modal-content {
+      background: white;
+      padding: 20px;
+      margin: 60px auto;
+      width: 80%;
+      border-radius: 10px;
+      max-height: 80%;
+      overflow: auto;
     }
 
-    .modal-header{
-      display:flex;
-      justify-content:space-between;
-      align-items:center;
-      margin-bottom:10px;
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
     }
 
     /* TAB STYLE */
-    .tabs{
-      display:flex;
-      gap:10px;
-      margin-bottom:15px;
+    .tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 15px;
     }
 
-    .tab-btn{
-      padding:8px 18px;
-      border-radius:20px;
-      border:none;
-      background:#ddd;
-      cursor:pointer;
-      font-weight:bold;
+    .tab-btn {
+      padding: 8px 18px;
+      border-radius: 20px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #152932;
+      cursor: pointer;
+      font-weight: bold;
     }
 
-    .tab-btn.active{
-      background:#6b3fa0;
-      color:white;
+    .tab-btn.active {
+      background: #e8a020;
+      color: #152932;
+      border-color: #e8a020;
     }
 
-    .tab-content{
-      display:none;
+    .tab-content {
+      display: none;
     }
 
-    .tab-content.active{
-      display:block;
+    .tab-content.active {
+      display: block;
     }
-
   </style>
 </head>
 
 <body>
 
 <header>
-  <h3>Shop Admin</h3>
+  <h3 class="admin-brand">G<span>Traders</span> <small>Admin</small></h3>
   <nav>
+    <a href="dashboard.html">Dashboard</a>
     <a href="inventory.html">Inventory</a>
     <a href="customers.html">Customers</a>
     <a href="billing.html">Billing</a>
@@ -212,13 +220,11 @@
 <script type="module" src="app.js"></script>
 
 <script>
-
 function closeBill(){
   document.getElementById("billModal").style.display="none";
 }
 
 function openTab(tab){
-
   document.querySelectorAll(".tab-content").forEach(t=>{
     t.classList.remove("active")
   })
@@ -231,7 +237,6 @@ function openTab(tab){
 
   event.target.classList.add("active")
 }
-
 </script>
 
 </body>

@@ -2,10 +2,14 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Inventory</title>
+  <title>GTraders — Inventory</title>
 
   <!-- ✅ Mobile Responsive Meta -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="shortcut icon" href="/favicon.ico">
 
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="nav.css">
@@ -16,8 +20,8 @@ body {
   margin: 0;
   padding: 15px;
   box-sizing: border-box;
-  font-family: "Segoe UI", Arial, sans-serif;
-  background: #f5f6fa;
+  font-family: var(--gt-font-body);
+  background: #ffffff;
 }
 
 /* ================= HEADER ================= */
@@ -45,10 +49,11 @@ header nav a:hover {
 /* ================= CARD ================= */
 
 .card {
-  background: white;
+  background: #f5f5f5;
   padding: 20px;
   border-radius: 12px;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+  border: 1px solid #e2e8ec;
+  box-shadow: 0 2px 10px rgba(21,41,50,0.06);
   margin-top: 20px;
 }
 
@@ -129,7 +134,7 @@ th, td {
 }
 
 th {
-  background: #6b3fa0;
+  background: #152932;
   color: white;
   font-weight: 600;
   white-space: nowrap;
@@ -161,7 +166,7 @@ tr.low-stock-row:hover {
 }
 
 tr:hover {
-  background: #f7f4fb;
+  background: #fef5e7;
 }
 
 /* ================= CUSTOMER SEARCH ================= */
@@ -203,7 +208,7 @@ tr:hover {
   width: 24px;
   height: 24px;
   border: none;
-  background: #6b3fa0;
+  background: #152932;
   color: white;
   border-radius: 4px;
   cursor: pointer;
@@ -261,7 +266,7 @@ tr:hover {
 }
 
 input:checked + .slider {
-  background: #6b3fa0;
+  background: #e8a020;
 }
 
 input:checked + .slider:before {
@@ -271,19 +276,19 @@ input:checked + .slider:before {
 /* ================= BUTTONS ================= */
 
 button {
-  background: #6b3fa0;
+  background: #152932;
   color: white;
   border: none;
   padding: 6px 12px;
   border-radius: 6px;
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 600;
   font-size: 13px;
   white-space: nowrap;
 }
 
 button:hover {
-  background: #5a3387;
+  background: #1e3945;
 }
 
 td select {
@@ -330,7 +335,7 @@ td select {
 <body>
 
 <header>
-  <h3>Shop Admin</h3>
+  <h3 class="admin-brand">G<span>Traders</span> <small>Admin</small></h3>
   <nav>
     <a href="dashboard.html">Dashboard</a>
     <a href="inventory.html">Inventory</a>
@@ -345,8 +350,8 @@ td select {
   <h2>Inventory Management</h2>
 
   <div
-    style="margin-bottom: 20px; padding: 15px; background: #f7f4fb; border-radius: 8px; border: 1px solid #e0d0f5;">
-    <h3 style="margin-top:0; margin-bottom: 10px; color: #6b3fa0;">📁 Manage Categories</h3>
+    style="margin-bottom: 20px; padding: 15px; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8ec;">
+    <h3 style="margin-top:0; margin-bottom: 10px; color: #152932;">📁 Manage Categories</h3>
     <div class="row" style="margin-bottom:0;">
       <input id="newCatName" placeholder="New category name (e.g. Electronics)">
       <button onclick="addCategory()">Add Category</button>
@@ -365,7 +370,19 @@ td select {
         <option value="all">All Categories</option>
       </select>
     </div>
-    <div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+      <span
+        id="inventoryVisibilitySummary"
+        style="padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;"
+      >
+        Loading visibility...
+      </span>
+      <button type="button" onclick="setAllInventoryVisibility(false)" style="background: #475569; color: white; display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
+        🙈 Hide All (Customer)
+      </button>
+      <button type="button" onclick="setAllInventoryVisibility(true)" style="background: #16a34a; color: white; display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
+        👁️ Show All (Customer)
+      </button>
       <button onclick="clearAllInventory()" style="background: #dc3545; color: white; display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
         🗑️ Delete All Inventory
       </button>

@@ -1,8 +1,12 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Orders</title>
+  <title>GTraders — Orders</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="shortcut icon" href="/favicon.ico">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="nav.css">
 
@@ -11,25 +15,25 @@
       margin: 0;
       padding: 15px;
       box-sizing: border-box;
-      font-family: "Segoe UI", Arial, sans-serif;
-      background: #f5f6fa;
+      font-family: var(--gt-font-body);
+      background: #ffffff;
     }
 
     button {
-      background: #6b3fa0;
+      background: #152932;
       color: white;
       border: none;
       padding: 6px 12px;
       border-radius: 6px;
       cursor: pointer;
-      font-weight: 500;
+      font-weight: 600;
       font-size: 13px;
       white-space: nowrap;
-      font-family: "Segoe UI", Arial, sans-serif;
+      font-family: inherit;
     }
 
     button:hover {
-      background: #5a3387;
+      background: #1e3945;
     }
 
     .action-btn {
@@ -52,10 +56,11 @@
     }
 
     .card {
-      background: white;
+      background: #f5f5f5;
       padding: 20px;
       border-radius: 12px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+      border: 1px solid #e2e8ec;
+      box-shadow: 0 2px 10px rgba(21,41,50,0.06);
       margin-top: 20px;
     }
 
@@ -67,18 +72,18 @@
     }
 
     .tab-btn {
-      background: #e9e2f5;
-      color: #4a2a72;
-      border: 1px solid #d7c8ef;
+      background: #ffffff;
+      color: #152932;
+      border: 1px solid #cbd5e1;
       padding: 8px 16px;
       border-radius: 999px;
       font-weight: 700;
     }
 
     .tab-btn.active {
-      background: #6b3fa0;
-      color: white;
-      border-color: #6b3fa0;
+      background: #e8a020;
+      color: #152932;
+      border-color: #e8a020;
     }
 
     .table-container {
@@ -110,7 +115,7 @@
     }
 
     th {
-      background: #6b3fa0;
+      background: #152932;
       color: white;
       position: sticky;
       top: 0;
@@ -118,7 +123,7 @@
     }
 
     tr:hover {
-      background: #f7f4fb;
+      background: #fef5e7;
     }
 
     .status-pill {
@@ -160,7 +165,7 @@
     }
 
     .close-btn {
-      background: #6b3fa0;
+      background: #152932;
       color: white;
       border: none;
       font-weight: 700;
@@ -177,15 +182,15 @@
     }
 
     .detail-box {
-      background: #f8f7fb;
-      border: 1px solid #e7e0f3;
+      background: #f5f5f5;
+      border: 1px solid #e2e8ec;
       border-radius: 12px;
       padding: 10px 12px;
     }
 
     .detail-box h4 {
       margin: 0 0 8px;
-      color: #6b3fa0;
+      color: #152932;
       font-size: 12px;
       letter-spacing: 0.08em;
       text-transform: uppercase;
@@ -211,8 +216,8 @@
     }
 
     .rows-table th {
-      background: #f2ecf9;
-      color: #4a2a72;
+      background: #f5f5f5;
+      color: #152932;
     }
 
     .amount-total {
@@ -228,7 +233,7 @@
 <body>
 
 <header>
-  <h3>Shop Admin</h3>
+  <h3 class="admin-brand">G<span>Traders</span> <small>Admin</small></h3>
   <nav>
     <a href="dashboard.html">Dashboard</a>
     <a href="inventory.html">Inventory</a>
@@ -240,45 +245,45 @@
 </header>
 
 
-<section class="card" style="border-top: 4px solid #6b3fa0; margin-bottom: 20px;">
+<section class="card" style="border-top: 4px solid #e8a020; margin-bottom: 20px;">
   <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
-    <h2 style="margin: 0; font-size: 18px; color: #333;">📍 Shop Location & Delivery Boundary (Geofencing)</h2>
-    <span id="activeBoundaryBadge" style="background: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;">Loading boundary...</span>
+    <h2 style="margin: 0; font-size: 18px; color: #152932;">📍 Shop Location & Delivery Boundary (Geofencing)</h2>
+    <span id="activeBoundaryBadge" style="background: #fef5e7; color: #152932; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;">Loading boundary...</span>
   </div>
 
-  <div style="background: #fafafa; border: 1px solid #eee; padding: 16px; border-radius: 8px;">
+  <div style="background: #ffffff; border: 1px solid #e2e8ec; padding: 16px; border-radius: 8px;">
     <p style="font-size: 13px; color: #555; margin-top: 0; margin-bottom: 14px; line-height: 1.4;">
-      Configure the shop's physical location coordinates and delivery radius. Customers whose delivery address exceeds this radius will be blocked during storefront checkout.
+      Configure the shop's physical location coordinates and delivery radius. Customers whose delivery address exceeds this radius will be blocked during GTraders checkout.
     </p>
 
-    <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #333;">Shop Address / Landmark</label>
+    <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #152932;">Shop Address / Landmark</label>
     <div style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center;">
-      <input id="shopAddress" placeholder="e.g. Shop No. 12, Main Market" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; font-size: 14px; font-family: 'Segoe UI', Arial, sans-serif; margin-bottom: 0;">
-      <button type="button" onclick="geocodeAdminAddress()" style="background: #2563eb; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; white-space: nowrap; font-size: 13px; font-weight: 600; font-family: 'Segoe UI', Arial, sans-serif;">
+      <input id="shopAddress" placeholder="e.g. Shop No. 12, Main Market" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; box-sizing: border-box; font-size: 14px; font-family: inherit; margin-bottom: 0;">
+      <button type="button" onclick="geocodeAdminAddress()" style="background: #152932; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; white-space: nowrap; font-size: 13px; font-weight: 600; font-family: inherit;">
         🔍 Locate Address
       </button>
     </div>
 
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 12px;">
       <div>
-        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #333;">Shop Latitude</label>
-        <input id="shopLat" type="number" step="any" placeholder="e.g. 28.6139" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; font-size: 14px; font-family: 'Segoe UI', Arial, sans-serif;">
+        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #152932;">Shop Latitude</label>
+        <input id="shopLat" type="number" step="any" placeholder="e.g. 28.6139" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; box-sizing: border-box; font-size: 14px; font-family: inherit;">
       </div>
       <div>
-        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #333;">Shop Longitude</label>
-        <input id="shopLng" type="number" step="any" placeholder="e.g. 77.2090" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; font-size: 14px; font-family: 'Segoe UI', Arial, sans-serif;">
+        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #152932;">Shop Longitude</label>
+        <input id="shopLng" type="number" step="any" placeholder="e.g. 77.2090" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; box-sizing: border-box; font-size: 14px; font-family: inherit;">
       </div>
       <div>
-        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #333;">Delivery Radius (km)</label>
-        <input id="shopRadius" type="number" min="0.1" step="0.5" value="5" placeholder="e.g. 5" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; font-size: 14px; font-family: 'Segoe UI', Arial, sans-serif;">
+        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #152932;">Delivery Radius (km)</label>
+        <input id="shopRadius" type="number" min="0.1" step="0.5" value="5" placeholder="e.g. 5" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; box-sizing: border-box; font-size: 14px; font-family: inherit;">
       </div>
     </div>
 
     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-      <button type="button" onclick="detectAdminGPS()" style="background: #f1f5f9; color: #333; border: 1px solid #ccc; padding: 8px 14px; font-family: 'Segoe UI', Arial, sans-serif;">
+      <button type="button" onclick="detectAdminGPS()" style="background: #f5f5f5; color: #152932; border: 1px solid #cbd5e1; padding: 8px 14px; font-family: inherit;">
         📡 Detect My GPS Location
       </button>
-      <button type="button" onclick="saveShopLocation()" style="background: #6b3fa0; color: white; padding: 8px 16px; font-family: 'Segoe UI', Arial, sans-serif;">
+      <button type="button" onclick="saveShopLocation()" style="background: #e8a020; color: #152932; font-weight: 700; padding: 8px 16px; font-family: inherit;">
         💾 Save Shop Location
       </button>
     </div>

@@ -1,25 +1,79 @@
+:root {
+  --gt-primary: #152932;
+  --gt-primary-hover: #1e3945;
+  --gt-accent: #e8a020;
+  --gt-accent-hover: #d28c12;
+  --gt-bg: #ffffff;
+  --gt-surface: #f5f5f5;
+  --gt-border: #e2e8ec;
+  --gt-font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --gt-font-heading: "Outfit", "Plus Jakarta Sans", sans-serif;
+}
+
 header {
-  background: #5a2d82;
-  color: white;
+  background: var(--gt-primary);
+  color: #ffffff;
   padding: 14px 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-family: "Segoe UI", Arial, sans-serif;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 3px solid var(--gt-accent);
+  border-radius: 10px;
+  font-family: var(--gt-font-body);
+}
+
+.admin-brand {
+  margin: 0;
+  font-family: var(--gt-font-heading);
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0;
+}
+
+.admin-brand span {
+  color: var(--gt-accent);
+}
+
+.admin-brand small {
+  margin-left: 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(232, 160, 32, 0.18);
+  color: var(--gt-accent);
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
 }
 
 nav a {
-  color: white;
-  margin-left: 20px;
+  color: #ffffff;
+  margin-left: 0;
   text-decoration: none;
-  font-weight: 500;
-  font-family: "Segoe UI", Arial, sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  font-family: var(--gt-font-body);
+  transition: color 0.2s ease;
 }
 
 nav a:hover {
+  color: var(--gt-accent);
   text-decoration: underline;
 }
 
 button {
-  font-family: "Segoe UI", Arial, sans-serif;
+  font-family: var(--gt-font-body);
 }

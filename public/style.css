@@ -1,5 +1,26 @@
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+:root {
+  --gt-primary: #152932;
+  --gt-primary-hover: #1e3945;
+  --gt-accent: #e8a020;
+  --gt-accent-hover: #d28c12;
+  --gt-bg: #ffffff;
+  --gt-surface: #f5f5f5;
+  --gt-border: #e2e8ec;
+  --gt-font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --gt-font-heading: "Outfit", "Plus Jakarta Sans", sans-serif;
+}
+
 body {
-  font-family: "Segoe UI", Arial, sans-serif;
+  font-family: var(--gt-font-body);
+  background: var(--gt-bg);
+  color: var(--gt-primary);
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--gt-font-heading);
+  color: var(--gt-primary);
 }
 
 button,
@@ -10,46 +31,89 @@ textarea {
 }
 
 button {
-  background: #6b3fa0;
-  color: white;
+  background: var(--gt-primary);
+  color: #ffffff;
   border: none;
   border-radius: 6px;
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 600;
   transition: background 0.2s ease;
 }
 
 button:hover {
-  background: #5a3387;
+  background: var(--gt-primary-hover);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--gt-accent);
+  outline-offset: 1px;
 }
 
 .card {
-  background: white;
+  background: var(--gt-surface);
   margin: 30px;
   padding: 25px;
   border-radius: 10px;
+  border: 1px solid var(--gt-border);
 }
 
 .row {
   display: flex;
   gap: 10px;
   margin-bottom: 15px;
-  flex-wrap: wrap;   /* NEW: responsive layout */
+  flex-wrap: wrap;
 }
 
 input, select {
   padding: 8px;
-  border: 1px solid #ccc;
+  border: 1px solid #cbd5e1;
   border-radius: 5px;
-  min-width: 160px;  /* NEW: better spacing */
+  min-width: 160px;
+  background: #ffffff;
+  color: var(--gt-primary);
 }
 
-/* NEW: stepper buttons look clean */
 .qtyStepper button {
   padding: 6px 10px;
   border: none;
-  background: #6b3fa0;
-  color: white;
+  background: var(--gt-primary);
+  color: #ffffff;
   border-radius: 4px;
   cursor: pointer;
+}
+
+body.center {
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  background: #ffffff;
+}
+
+body.center .card {
+  width: min(380px, 92vw);
+  margin: 0;
+  box-shadow: 0 12px 30px rgba(21, 41, 50, 0.08);
+  border-top: 4px solid var(--gt-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+body.center .card input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+body.center .card button {
+  padding: 10px 16px;
+  background: var(--gt-accent);
+  color: var(--gt-primary);
+  font-weight: 700;
+}
+
+body.center .card button:hover {
+  background: var(--gt-accent-hover);
 }

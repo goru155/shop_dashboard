@@ -1,5 +1,6 @@
 // Auto-generated from .env - do not edit manually or commit to version control
 window.__ENV__ = {
+  "VITE_APP_ENV": "production",
   "VITE_FIREBASE_API_KEY": "AIzaSyAawUopX1lromd5nFeMPoogEXFzLZ7ZnXM",
   "VITE_FIREBASE_AUTH_DOMAIN": "shopportal-f6630.firebaseapp.com",
   "VITE_FIREBASE_PROJECT_ID": "shopportal-f6630",

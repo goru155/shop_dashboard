@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
 import {
   getFirestore, collection, addDoc, onSnapshot, doc,
-  updateDoc, deleteDoc, getDoc, getDocs, runTransaction, setDoc
+  updateDoc, deleteDoc, getDoc, getDocs, runTransaction, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -294,6 +294,56 @@ window.toggleProductVisibility = async (id, currentIsVisible) => {
   }
 };
 
+/* BULK UPDATE ALL INVENTORY VISIBILITY (CUSTOMER STOREFRONT ONLY) */
+window.setAllInventoryVisibility = async (visible) => {
+  const targetVisible = Boolean(visible);
+  const confirmMessage = targetVisible
+    ? "Make ALL products visible on the customer storefront?"
+    : "Hide ALL products from the customer storefront?\n\nAll items will remain visible here in the admin panel so you can still manage them.";
+
+  if (!confirm(confirmMessage)) return;
+
+  try {
+    const snap = await getDocs(collection(db, "inventory"));
+    if (snap.empty) {
+      alert("Inventory is empty.");
+      return;
+    }
+
+    const docsToUpdate = snap.docs.filter(docSnap => {
+      const currentVisible = docSnap.data()?.isVisible !== false;
+      return currentVisible !== targetVisible;
+    });
+
+    if (docsToUpdate.length === 0) {
+      alert(
+        targetVisible
+          ? "All products are already visible to customers."
+          : "All products are already hidden from customers."
+      );
+      return;
+    }
+
+    const CHUNK_SIZE = 450;
+    for (let i = 0; i < docsToUpdate.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      docsToUpdate.slice(i, i + CHUNK_SIZE).forEach(docSnap => {
+        batch.update(doc(db, "inventory", docSnap.id), { isVisible: targetVisible });
+      });
+      await batch.commit();
+    }
+
+    alert(
+      targetVisible
+        ? `All ${docsToUpdate.length} hidden product(s) are now visible on the customer storefront.`
+        : `All ${docsToUpdate.length} product(s) are now hidden from the customer storefront.`
+    );
+  } catch (err) {
+    reportWriteError("Bulk inventory visibility update", err);
+    alert("Error updating inventory visibility: " + err.message);
+  }
+};
+
 /* UPDATE PRODUCT CATEGORY INLINE */
 window.updateProductCategory = async (id, newCategory) => {
   try {
@@ -328,7 +378,40 @@ function getInventoryProduct(id) {
   return inventoryCache.find(p => p.id === id);
 }
 
+function updateVisibilitySummary() {
+  const summaryEl = document.getElementById("inventoryVisibilitySummary");
+  if (!summaryEl) return;
+
+  const total = inventoryCache.length;
+  if (total === 0) {
+    summaryEl.textContent = "0 products";
+    summaryEl.style.background = "#f1f5f9";
+    summaryEl.style.color = "#475569";
+    summaryEl.style.borderColor = "#cbd5e1";
+    return;
+  }
+
+  const visibleCount = inventoryCache.filter(p => p.isVisible !== false).length;
+  if (visibleCount === 0) {
+    summaryEl.textContent = `🙈 All ${total} hidden from customers`;
+    summaryEl.style.background = "#fef2f2";
+    summaryEl.style.color = "#991b1b";
+    summaryEl.style.borderColor = "#fecaca";
+  } else if (visibleCount === total) {
+    summaryEl.textContent = `👁️ All ${total} visible to customers`;
+    summaryEl.style.background = "#f0fdf4";
+    summaryEl.style.color = "#166534";
+    summaryEl.style.borderColor = "#bbf7d0";
+  } else {
+    summaryEl.textContent = `👁️ ${visibleCount}/${total} visible to customers`;
+    summaryEl.style.background = "#fefce8";
+    summaryEl.style.color = "#854d0e";
+    summaryEl.style.borderColor = "#fde68a";
+  }
+}
+
 function applyInventoryView() {
+  updateVisibilitySummary();
   if (!inventoryList) return;
   let products = [...inventoryCache];
 
@@ -436,7 +519,7 @@ function renderInventory(products) {
         <td colspan="10" style="padding: 30px 10px; color: #666; font-size: 13px; text-align: center;">
           📦 No products found in the database.
           <br>
-          <button type="button" onclick="seedSampleCatalog()" style="margin-top: 10px; padding: 6px 14px; background: #6b3fa0; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 12px;">
+          <button type="button" onclick="seedSampleCatalog()" style="margin-top: 10px; padding: 6px 14px; background: #152932; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 12px;">
             ✨ Populate Sample Products (10 Items)
           </button>
         </td>
@@ -2382,7 +2465,7 @@ function initShopLocationSettings() {
       if (shopLngInput && !shopLngInput.value) shopLngInput.value = DEFAULT_SHOP_LNG;
       if (shopRadiusInput && !shopRadiusInput.value) shopRadiusInput.value = DEFAULT_SHOP_RADIUS;
       if (statusEl) {
-        statusEl.style.color = "#6b3fa0";
+        statusEl.style.color = "#152932";
         statusEl.textContent = "📍 Using default location (" + DEFAULT_SHOP_LAT + ", " + DEFAULT_SHOP_LNG + ", " + DEFAULT_SHOP_RADIUS + " km). Save to update.";
       }
     }
