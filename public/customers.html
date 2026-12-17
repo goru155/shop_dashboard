@@ -20,7 +20,7 @@
       background: #f5f5f5;
       padding: 25px;
       border-radius: 10px;
-      max-width: 700px;
+      max-width: 980px;
       margin: 40px auto;
       border: 1px solid #e2e8ec;
       box-shadow: 0 4px 10px rgba(21,41,50,0.06);
@@ -116,6 +116,8 @@
       <thead>
         <tr>
           <th>Customer Name</th>
+          <th>Mobile</th>
+          <th>Email</th>
           <th>Action</th>
         </tr>
       </thead>
@@ -125,6 +127,83 @@
     </table>
   </div>
 </section>
+
+<div id="customerEditorModal" class="customer-editor-overlay" style="display:none;" onclick="if (event.target === this) closeCustomerEditor()">
+  <form class="customer-editor-card" onsubmit="saveCustomerDetails(event)">
+    <h3 style="margin:0 0 6px; color:#152932;">Customer details</h3>
+    <p style="margin:0 0 16px; color:#5e6f79; font-size:14px;">View this customer and update their saved details.</p>
+    <input type="hidden" id="editCustomerId">
+    <label for="editCustomerName">Name</label>
+    <input id="editCustomerName" required>
+    <label for="editCustomerMobile">Mobile number</label>
+    <input id="editCustomerMobile" type="tel" placeholder="10-digit mobile number">
+    <label for="editCustomerEmail">Email</label>
+    <input id="editCustomerEmail" type="email" placeholder="name@email.com">
+    <label for="editCustomerAddress">Address</label>
+    <textarea id="editCustomerAddress" rows="3" placeholder="Delivery address"></textarea>
+    <div class="customer-editor-actions">
+      <button type="button" class="secondary" onclick="closeCustomerEditor()">Cancel</button>
+      <button type="submit">Save changes</button>
+    </div>
+  </form>
+</div>
+
+<style>
+  .customer-editor-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(21, 41, 50, 0.52);
+    z-index: 80;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .customer-editor-card {
+    width: min(480px, 100%);
+    background: #ffffff;
+    border-radius: 14px;
+    border-top: 3px solid #e8a020;
+    padding: 22px;
+    box-shadow: 0 18px 40px rgba(21, 41, 50, 0.22);
+    display: grid;
+    gap: 8px;
+  }
+
+  .customer-editor-card label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #5e6f79;
+    margin-top: 6px;
+  }
+
+  .customer-editor-card input,
+  .customer-editor-card textarea {
+    width: 100%;
+    margin: 0;
+    box-sizing: border-box;
+    font-family: inherit;
+  }
+
+  .customer-editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .customer-editor-actions button {
+    margin-left: 0;
+  }
+
+  .customer-editor-actions .secondary {
+    background: #ffffff;
+    color: #152932;
+    border: 1px solid #cbd5e1;
+  }
+</style>
 
 <script src="env.js"></script>
 <script type="module" src="app.js"></script>

@@ -1255,28 +1255,96 @@ window.addCustomer = async function () {
 ========================= */
 const customersTable = document.getElementById("customersTable");
 
+window.customerRecords = new Map();
+
+function customerMobile(record) {
+  const phone = String(record?.phone || "").trim();
+  const contact = String(record?.contact || "").trim();
+  if (phone && !phone.includes("@")) return phone;
+  if (contact && !contact.includes("@")) return contact;
+  return "";
+}
+
 if (customersTable) {
 
   onSnapshot(collection(db, "customers"), snap => {
 
     let html = "";
+    window.customerRecords = new Map();
 
     snap.forEach(d => {
-      const c = d.data();
+      const c = d.data() || {};
+      window.customerRecords.set(d.id, { id: d.id, ...c });
+      const mobile = customerMobile(c);
 
       html += `
         <tr>
-          <td>${escapeHtml(c.name)}</td>
+          <td>${escapeHtml(c.name || "—")}</td>
+          <td>${escapeHtml(mobile || "—")}</td>
+          <td>${escapeHtml(c.email || "—")}</td>
           <td>
-            <button onclick="deleteCustomer(${inlineArg(d.id)})">Remove</button>
+            <button type="button" onclick="openCustomerEditor(${inlineArg(d.id)})">View / Update</button>
+            <button type="button" onclick="deleteCustomer(${inlineArg(d.id)})">Remove</button>
           </td>
         </tr>`;
     });
 
-    customersTable.innerHTML = html;
+    customersTable.innerHTML = html || `
+      <tr>
+        <td colspan="4" style="color:#64748b;">No customers yet.</td>
+      </tr>`;
   });
 
 }
+
+window.openCustomerEditor = function (id) {
+  const record = window.customerRecords?.get(id);
+  const modal = document.getElementById("customerEditorModal");
+  if (!record || !modal) return;
+
+  document.getElementById("editCustomerId").value = record.id;
+  document.getElementById("editCustomerName").value = record.name || "";
+  document.getElementById("editCustomerEmail").value = record.email || "";
+  document.getElementById("editCustomerMobile").value = customerMobile(record);
+  document.getElementById("editCustomerAddress").value = record.address || record.deliveryAddress || "";
+  modal.style.display = "flex";
+};
+
+window.closeCustomerEditor = function () {
+  const modal = document.getElementById("customerEditorModal");
+  if (modal) modal.style.display = "none";
+};
+
+window.saveCustomerDetails = async function (event) {
+  event.preventDefault();
+  const id = document.getElementById("editCustomerId")?.value;
+  const name = document.getElementById("editCustomerName")?.value.trim();
+  const email = document.getElementById("editCustomerEmail")?.value.trim();
+  const mobile = document.getElementById("editCustomerMobile")?.value.trim();
+  const address = document.getElementById("editCustomerAddress")?.value.trim();
+
+  if (!id) return;
+  if (!name) {
+    alert("Enter the customer name.");
+    return;
+  }
+
+  const payload = {
+    name,
+    email,
+    phone: mobile,
+    contact: mobile,
+    address,
+    updatedAt: new Date()
+  };
+
+  try {
+    await updateDoc(doc(db, "customers", id), payload);
+    window.closeCustomerEditor();
+  } catch (error) {
+    reportWriteError("Update customer", error);
+  }
+};
 
 /* DELETE CUSTOMER */
 window.deleteCustomer = async (id) => {
@@ -1900,25 +1968,102 @@ function getOrderTime(order) {
   return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
 }
 
+function syncSessionOrderStatus(orderId, status, extra = {}) {
+  try {
+    const raw = sessionStorage.getItem("shop_session_test_orders");
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    let changed = false;
+    const updated = parsed.map(o => {
+      if ((o.orderId || o.id) === orderId) {
+        changed = true;
+        return { ...o, orderStatus: status, ...extra };
+      }
+      return o;
+    });
+    if (changed) {
+      sessionStorage.setItem("shop_session_test_orders", JSON.stringify(updated));
+    }
+  } catch {
+    // Ignore sessionStorage sync errors
+  }
+}
+
+const optimisticOrderStatus = new Map();
+
+function orderCacheKey(orderOrId) {
+  if (orderOrId && typeof orderOrId === "object") {
+    return String(orderOrId.orderId || orderOrId.id || "");
+  }
+  return String(orderOrId || "");
+}
+
+function findCachedOrder(orderKey) {
+  const key = String(orderKey || "");
+  return (window.ordersCache || []).find(item => orderCacheKey(item) === key) || null;
+}
+
+function applyOptimisticOrderStatus(orderKey, status) {
+  const key = String(orderKey || "");
+  if (!key) return;
+  optimisticOrderStatus.set(key, status);
+  const order = findCachedOrder(key);
+  if (order) order.orderStatus = status;
+  syncSessionOrderStatus(key, status);
+  syncOrdersUiAfterMutation();
+}
+
+function revertOptimisticOrderStatus(orderKey, previousStatus) {
+  const key = String(orderKey || "");
+  optimisticOrderStatus.delete(key);
+  const order = findCachedOrder(key);
+  if (order) order.orderStatus = previousStatus;
+  syncSessionOrderStatus(key, previousStatus);
+  syncOrdersUiAfterMutation();
+}
+
+function reconcileOptimisticStatuses(orders) {
+  if (!optimisticOrderStatus.size) return orders;
+  orders.forEach(order => {
+    const key = orderCacheKey(order);
+    if (!key || !optimisticOrderStatus.has(key)) return;
+    const wantedRaw = optimisticOrderStatus.get(key);
+    const wanted = normalizeOrderStatus(wantedRaw);
+    const live = normalizeOrderStatus(order.orderStatus);
+    if (live === wanted) {
+      optimisticOrderStatus.delete(key);
+      return;
+    }
+    if (live === "pending" && wanted !== "pending") {
+      order.orderStatus = wantedRaw;
+      return;
+    }
+    optimisticOrderStatus.delete(key);
+  });
+  return orders;
+}
+
 function mergeOrders(firestoreOrders = []) {
   const fallbackOrders = getSessionOrders();
-  const merged = [...fallbackOrders, ...firestoreOrders];
   const deduped = new Map();
 
-  merged.forEach(order => {
+  // Seed with local fallback orders first, then let authoritative Firestore orders overwrite them
+  const addOrder = (order) => {
     const key = order.orderId || order.id || `${order.customer?.contact || "customer"}-${getOrderTime(order)}`;
-    if (!deduped.has(key)) {
-      deduped.set(key, {
-        ...order,
-        orderId: order.orderId || order.id || key,
-        id: order.id || order.orderId || key,
-        orderStatus: order.orderStatus || "new",
-        customer: order.customer || {},
-        items: Array.isArray(order.items) ? order.items : [],
-        pricing: order.pricing || {}
-      });
-    }
-  });
+    deduped.set(key, {
+      ...order,
+      orderId: order.orderId || order.id || key,
+      id: order.id || order.orderId || key,
+      orderStatus: order.orderStatus || "new",
+      customer: order.customer || {},
+      items: Array.isArray(order.items) ? order.items : [],
+      pricing: order.pricing || {}
+    });
+  };
+
+  fallbackOrders.forEach(addOrder);
+  firestoreOrders.forEach(addOrder);
 
   return Array.from(deduped.values()).sort((a, b) => getOrderTime(b) - getOrderTime(a));
 }
@@ -1969,6 +2114,10 @@ window.acceptOrder = async function (orderId) {
     alert("This order has already been accepted and inventory has been deducted.");
     return;
   }
+
+  const previousStatus = order.orderStatus;
+  const statusKey = order.orderId || order.id;
+  applyOptimisticOrderStatus(statusKey, "accepted");
 
   try {
     const customer = order.customer || {};
@@ -2030,6 +2179,7 @@ window.acceptOrder = async function (orderId) {
     }
 
     if (missingItems.length > 0) {
+      revertOptimisticOrderStatus(statusKey, previousStatus);
       alert(`Cannot accept order: Product(s) not found in inventory (${missingItems.join(", ")}).`);
       return;
     }
@@ -2115,17 +2265,21 @@ window.acceptOrder = async function (orderId) {
 
     order.orderStatus = "accepted";
     order.inventoryDeducted = true;
+    syncSessionOrderStatus(order.orderId || order.id, "accepted", { inventoryDeducted: true });
     syncOrdersUiAfterMutation();
     alert("Order accepted and inventory deducted successfully.");
   } catch (error) {
     if (error.message === "ORDER_ALREADY_DEDUCTED") {
       order.orderStatus = "accepted";
       order.inventoryDeducted = true;
+      syncSessionOrderStatus(order.orderId || order.id, "accepted", { inventoryDeducted: true });
       syncOrdersUiAfterMutation();
       alert("This order has already been accepted and inventory was deducted.");
     } else if (error.message && error.message.includes("Insufficient stock")) {
+      revertOptimisticOrderStatus(statusKey, previousStatus);
       alert(`Cannot accept order: ${error.message}`);
     } else {
+      revertOptimisticOrderStatus(statusKey, previousStatus);
       console.error("Failed to accept order:", error);
       alert(`Unable to accept this order: ${error.message || error}`);
     }
@@ -2141,6 +2295,10 @@ window.rejectOrder = async function (orderId) {
     `Mark ${orderLabel} as rejected? It will stay in Firestore with a rejected status and appear in the rejected log.`
   );
   if (!confirmed) return;
+
+  const previousStatus = order.orderStatus;
+  const statusKey = order.orderId || order.id;
+  applyOptimisticOrderStatus(statusKey, "rejected");
 
   try {
     if (order.id) {
@@ -2158,15 +2316,18 @@ window.rejectOrder = async function (orderId) {
       });
       order.orderStatus = "rejected";
       order.inventoryDeducted = false;
+      syncSessionOrderStatus(order.orderId || order.id, "rejected", { inventoryDeducted: false });
       syncOrdersUiAfterMutation();
       alert("Order marked as rejected and inventory restored if it had already been reduced.");
     } else {
       order.orderStatus = "rejected";
       order.inventoryDeducted = false;
+      syncSessionOrderStatus(order.orderId || order.id, "rejected", { inventoryDeducted: false });
       syncOrdersUiAfterMutation();
       alert("This local order was only marked as rejected in the admin view.");
     }
   } catch (error) {
+    revertOptimisticOrderStatus(statusKey, previousStatus);
     console.error("Failed to reject order:", error);
     alert("Unable to update this order status to rejected.");
   }
@@ -2443,15 +2604,16 @@ function initSharedAdminOrdersListener() {
       return;
     }
 
-    unsubscribeOrders = onSnapshot(collection(db, "orders"), async (snapshot) => {
+    unsubscribeOrders = onSnapshot(collection(db, "orders"), (snapshot) => {
       const firestoreOrders = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
-      if (document.getElementById("pendingOrdersTableBody")) {
-        await normalizeExistingOrderNames(firestoreOrders);
-      }
-      const merged = mergeOrders(firestoreOrders);
+      const merged = reconcileOptimisticStatuses(mergeOrders(firestoreOrders));
       window.ordersCache = merged;
       adminNotifController.updateOrders(merged);
       activeOrdersRenderer?.(merged);
+
+      if (document.getElementById("pendingOrdersTableBody")) {
+        normalizeExistingOrderNames(firestoreOrders).catch(() => {});
+      }
     }, (error) => {
       console.error("Orders snapshot failed:", error);
       activeOrdersErrorHandler?.(error);
