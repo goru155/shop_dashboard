@@ -225,20 +225,27 @@ window.addProduct = async () => {
   const pnameEl = document.getElementById("pname");
   const ppriceEl = document.getElementById("pprice");
   const pstockEl = document.getElementById("pstock");
+  const pweightEl = document.getElementById("pweight");
   const pcatEl = document.getElementById("pcategory");
 
   const name = pnameEl?.value.trim();
   const pcat = pcatEl?.value || "General";
   const price = Number(ppriceEl?.value) || 0;
   const stock = Number(pstockEl?.value) || 0;
+  const pweight = Number(pweightEl?.value);
 
   if (!name) return alert("Please enter product name");
+  if (!Number.isFinite(price) || price < 0) return alert("Please enter a valid price");
+  if (!Number.isInteger(stock) || stock < 0) return alert("Please enter a valid stock quantity");
+  if (!Number.isFinite(pweight) || pweight <= 0) return alert("Please enter a weight in grams greater than zero");
   try {
     await addDoc(collection(db, "inventory"), {
       name: name,
       category: pcat,
       price: price,
       stock: stock,
+      weight: `${pweight}g`,
+      weightGrams: pweight,
       isVisible: true,
       lowStockThreshold: 5,
       createdAt: new Date()
@@ -246,6 +253,7 @@ window.addProduct = async () => {
     if (pnameEl) pnameEl.value = "";
     if (ppriceEl) ppriceEl.value = "";
     if (pstockEl) pstockEl.value = "";
+    if (pweightEl) pweightEl.value = "";
   } catch (err) {
     alert("Error adding product: " + err.message);
   }
@@ -459,6 +467,26 @@ window.deleteProduct = async (id) => {
   }
 };
 
+/* MANAGE WEIGHT (each inventory document is one sellable weight variant) */
+window.saveProductWeight = async (id) => {
+  const input = document.getElementById(`weight-${id}`);
+  const weightGrams = Number(input?.value);
+  if (!Number.isFinite(weightGrams) || weightGrams <= 0) {
+    alert("Enter a weight in grams greater than zero.");
+    return;
+  }
+
+  try {
+    await updateDoc(doc(db, "inventory", id), {
+      weight: `${weightGrams}g`,
+      weightGrams,
+      updatedAt: new Date()
+    });
+  } catch (err) {
+    alert("Error updating product weight: " + err.message);
+  }
+};
+
 /* CLEAR / DELETE COMPLETE INVENTORY */
 window.clearAllInventory = async () => {
   const confirmDelete = confirm("⚠️ Are you sure you want to completely DELETE ALL products in your inventory?\n\nThis will remove all items from the database and cannot be undone.");
@@ -559,13 +587,18 @@ function renderInventory(products) {
               <input type="checkbox" ${isVisible ? 'checked' : ''} onchange="toggleProductVisibility(${inlineArg(p.id)}, ${isVisible})">
               <span class="slider"></span>
             </label>
-            <span style="font-size: 11px; font-weight: 600; color: ${isVisible ? '#28a745' : '#888'};">
-              ${isVisible ? 'Visible' : 'Hidden'}
-            </span>
+            <span style="font-size: 11px; font-weight: 600; color: ${isVisible ? '#28a745' : '#888'};">${isVisible ? 'Visible' : 'Hidden'}</span>
           </div>
         </td>
         <td><button onclick="restockProduct(${inlineArg(p.id)}, ${Number(p.stock) || 0})" style="background: #28a745;">Restock</button></td>
         ${renderSellControls(p)}
+        <td>
+          <div style="display:flex;align-items:center;gap:6px;min-width:130px;">
+            <input type="number" min="1" step="1" id="weight-${escapeHtml(p.id)}"
+              value="${escapeHtml(p.weightGrams ?? (parseFloat(p.weight) || ""))}" placeholder="grams" style="width:76px;">
+            <button type="button" onclick="saveProductWeight(${inlineArg(p.id)})">Save</button>
+          </div>
+        </td>
         <td>
           <button onclick="deleteProduct(${inlineArg(p.id)})" style="background: #dc3545;">Remove</button>
         </td>
@@ -591,33 +624,6 @@ if (inventoryList) {
   categoryFilterInput?.addEventListener("change", applyInventoryView);
 }
 
-/* SELL PRODUCT */
-// window.sellProduct = async (id, stock) => {
-
-//   const qty = Number(document.getElementById("qty-" + id).value);
-//   const custInput = document.querySelector(`.custSearch[data-row='${id}']`);
-//   const customerId = custInput?.dataset.custId;
-
-//   if (!customerId) return alert("Select customer");
-
-//   const paymentType = document.getElementById("pay-" + id).checked ? "credit" : "cash";
-
-//   const row = document.getElementById("qty-" + id).closest("tr");
-//   const productName = row.children[0].innerText;
-//   const price = Number(row.children[1].innerText);
-
-//   await updateDoc(doc(db, "inventory", id), {
-//     stock: stock - qty
-//   });
-
-//   await addDoc(collection(db, "customers", customerId, "ledger"), {
-//     product: productName,
-//     qty: qty,
-//     amount: qty * price,
-//     paymentType,
-//     date: new Date()
-//   });
-// };
 window.stepQty = (id, delta) => {
   const el = document.getElementById("qty-" + id);
   if (el) {
@@ -842,83 +848,6 @@ let currentLedgerDocIds = [];
 let currentCustomerId = "";
 let currentCustomerName = "";
 
-// window.showCustomerLedger = async (custId, custName) => {
-
-//   currentCustomerId = custId;
-//   currentCustomerName = custName;
-
-//   const ledgerRef = collection(db, "customers", custId, "ledger");
-
-//   onSnapshot(ledgerRef, snap => {
-
-//     currentLedgerData = [];
-//     currentLedgerDocIds = [];
-
-//     let rowsHTML = `
-//       <div style="margin-bottom:10px">
-//         Filter Type:
-//         <select id="ledgerFilter" onchange="filterLedger()">
-//           <option value="all">All</option>
-//           <option value="cash">Cash</option>
-//           <option value="credit">Credit</option>
-//         </select>
-//       </div>
-//     `;
-
-//     // rowsHTML += `
-//     //   <table style="width:100%; border-collapse: collapse;">
-//     //     <thead>
-//     //       <tr style="background:#6b3fa0; color:#fff;">
-//     //         <th style="padding:6px; border:1px solid #ddd;">Date</th>
-//     //         <th style="padding:6px; border:1px solid #ddd;">Product</th>
-//     //         <th style="padding:6px; border:1px solid #ddd;">Qty</th>
-//     //         <th style="padding:6px; border:1px solid #ddd;">Amount</th>
-//     //         <th style="padding:6px; border:1px solid #ddd;">Payment</th>
-//     //         <th style="padding:6px; border:1px solid #ddd;">Return</th>
-//     //       </tr>
-//     //     </thead>
-//     //     <tbody>
-//     // `;
-
-//     snap.forEach(d => {
-//       const r = d.data();
-//       const id = d.id;
-
-//       const formattedDate = new Date(r.date.seconds * 1000).toLocaleDateString("en-GB");
-
-//       currentLedgerDocIds.push(id);
-//       currentLedgerData.push({
-//         id,
-//         date: formattedDate,
-//         product: r.product,
-//         qty: r.qty,
-//         amount: r.amount,
-//         type: r.paymentType
-//       });
-
-//       rowsHTML += `
-//         <tr data-type="${r.paymentType}">
-//           <td style="padding:6px; border:1px solid #ddd;">${formattedDate}</td>
-//           <td style="padding:6px; border:1px solid #ddd;">${r.product}</td>
-//           <td style="padding:6px; border:1px solid #ddd;">${r.qty}</td>
-//           <td style="padding:6px; border:1px solid #ddd;">${r.amount}</td>
-//           <td style="padding:6px; border:1px solid #ddd;">${r.paymentType}</td>
-//           <td style="padding:6px; border:1px solid #ddd;">
-//             ${r.qty > 0 ? `<button onclick="processReturn('${id}', ${r.qty}, '${r.product}')">Return</button>` : "N/A"}
-//           </td>
-//         </tr>
-//       `;
-//     });
-
-//     // rowsHTML += `</tbody></table>`;
-
-//     document.getElementById("ledgerBody").innerHTML = rowsHTML;
-
-//     document.getElementById("modalCustomerName").innerText = custName + " Ledger";
-
-//     document.getElementById("billModal").style.display = "block";
-//   });
-// };
 window.showCustomerLedger = async (custId, custName) => {
 
   currentCustomerId = custId;
@@ -1037,135 +966,6 @@ window.filterLedger = () => {
   });
 };
 
-/* RETURN PROCESS */
-// window.processReturn = async (ledgerId, maxQty, productName) => {
-
-//   // 🔐 STEP 1: Admin PIN check
-//   const pin = prompt("Enter Admin PIN to process return:");
-
-//   if (pin !== "25464091") {
-//     alert("Invalid PIN. Return cancelled.");
-//     return;
-//   }
-
-//   // 📦 STEP 2: Quantity input
-//   let qtyToReturn = prompt(`Enter quantity to return (max ${maxQty}):`, "1");
-
-//   qtyToReturn = Number(qtyToReturn);
-
-//   if (isNaN(qtyToReturn) || qtyToReturn < 1 || qtyToReturn > maxQty) {
-//     alert("Invalid quantity");
-//     return;
-//   }
-
-//   // 3️⃣ Get ledger doc
-//   const ledgerDocRef = doc(db, "customers", currentCustomerId, "ledger", ledgerId);
-//   const ledgerSnap = await getDoc(ledgerDocRef);
-
-//   if (!ledgerSnap.exists()) {
-//     alert("Ledger entry not found");
-//     return;
-//   }
-
-//   const ledgerData = ledgerSnap.data();
-
-//   // 4️⃣ Find inventory product
-//   const inventorySnap = await getDocs(collection(db, "inventory"));
-//   let inventoryDoc = null;
-
-//   inventorySnap.forEach(docSnap => {
-//     if (docSnap.data().name.trim().toLowerCase() === productName.trim().toLowerCase()) {
-//       inventoryDoc = docSnap;
-//     }
-//   });
-
-//   if (!inventoryDoc) {
-//     alert("Product not found in inventory");
-//     return;
-//   }
-
-//   // 5️⃣ Update stock
-//   await updateDoc(doc(db, "inventory", inventoryDoc.id), {
-//     stock: inventoryDoc.data().stock + qtyToReturn
-//   });
-
-//   // 6️⃣ Update ledger
-//   if (ledgerData.qty === qtyToReturn) {
-//     await deleteDoc(ledgerDocRef);
-//   } else {
-//     await updateDoc(ledgerDocRef, {
-//       qty: ledgerData.qty - qtyToReturn,
-//       amount: (ledgerData.amount / ledgerData.qty) * (ledgerData.qty - qtyToReturn)
-//     });
-//   }
-
-//   alert(`Returned ${qtyToReturn} of ${productName} successfully!`);
-// };
-// window.processReturn = async (ledgerId, maxQty, productName) => {
-
-//   const pin = prompt("Enter Admin PIN to process return:");
-
-//   if (pin !== "25464091") {
-//     alert("Invalid PIN. Return cancelled.");
-//     return;
-//   }
-
-//   let qtyToReturn = prompt(`Enter quantity to return (max ${maxQty}):`, "1");
-//   qtyToReturn = Number(qtyToReturn);
-
-//   if (isNaN(qtyToReturn) || qtyToReturn < 1 || qtyToReturn > maxQty) {
-//     alert("Invalid quantity");
-//     return;
-//   }
-
-//   const ledgerDocRef = doc(db, "customers", currentCustomerId, "ledger", ledgerId);
-//   const ledgerSnap = await getDoc(ledgerDocRef);
-
-//   if (!ledgerSnap.exists()) {
-//     alert("Ledger entry not found");
-//     return;
-//   }
-
-//   const ledgerData = ledgerSnap.data();
-
-//   // Update inventory
-//   const inventorySnap = await getDocs(collection(db, "inventory"));
-//   let inventoryDoc = null;
-
-//   inventorySnap.forEach(docSnap => {
-//     if (docSnap.data().name.trim().toLowerCase() === productName.trim().toLowerCase()) {
-//       inventoryDoc = docSnap;
-//     }
-//   });
-
-//   if (!inventoryDoc) {
-//     alert("Product not found in inventory");
-//     return;
-//   }
-
-//   await updateDoc(doc(db, "inventory", inventoryDoc.id), {
-//     stock: inventoryDoc.data().stock + qtyToReturn
-//   });
-
-//   const ledgerRef = collection(db, "customers", currentCustomerId, "ledger");
-
-//   const returnAmount = (ledgerData.amount / ledgerData.qty) * qtyToReturn;
-
-//   // Instead of deleting, mark closed
-//   await updateDoc(ledgerDocRef, { status: "closed" });
-
-//   // Restore advance instead of deleting
-//   await addDoc(ledgerRef, {
-//     product: "Advance Restored (Return)",
-//     qty: 0,
-//     amount: returnAmount,
-//     paymentType: "advance",
-//     date: new Date(),
-//     status: "active"
-//   });
-
-//   alert(`Returned ${qtyToReturn} of ${productName} successfully!`);
-// };
 window.processReturn = async (ledgerId, maxQty, productName) => {
 
   const pin = prompt("Enter Admin PIN to process return:");
@@ -1293,6 +1093,12 @@ if (customersTable) {
       <tr>
         <td colspan="4" style="color:#64748b;">No customers yet.</td>
       </tr>`;
+  }, (error) => {
+    console.error("Error loading customers:", error);
+    customersTable.innerHTML = `
+      <tr>
+        <td colspan="4" style="color:#b91c1c;">Unable to load customers (${escapeHtml(error.code || error.message)}).</td>
+      </tr>`;
   });
 
 }
@@ -1333,7 +1139,7 @@ window.saveCustomerDetails = async function (event) {
     name,
     email,
     phone: mobile,
-    contact: mobile,
+    contact: mobile || email || "",
     address,
     updatedAt: new Date()
   };
@@ -1383,220 +1189,6 @@ window.stepQty = (id, step) => {
   if (val < 1) val = 1;
   qtyInput.value = val;
 };
-
-//generate PDF from ledger
-// window.generatePDF = function () {
-
-//   if (!currentLedgerData || currentLedgerData.length === 0) {
-//     alert("No data available to generate PDF.");
-//     return;
-//   }
-
-//   const { jsPDF } = window.jspdf;
-//   const doc = new jsPDF();
-
-//   let y = 20;
-
-//   // 🔷 HEADER
-//   doc.setFillColor(43, 104, 126);
-//   doc.rect(0, 0, 210, 30, "F");
-
-//   doc.setTextColor(255, 255, 255);
-//   doc.setFontSize(22);
-//   doc.text("INVOICE", 15, 20);
-
-//   doc.setFontSize(12);
-//   doc.text("Gulati Traders", 150, 15);
-//   doc.text("Shiamgir", 150, 20);
-//   doc.text("Phone: xxx", 150, 25);
-
-//   doc.setTextColor(0, 0, 0);
-
-//   y = 40;
-
-//   // 🔷 BILL INFO
-//   doc.setFontSize(12);
-//   doc.text("Invoice No: " + Math.floor(Math.random() * 100000), 15, y);
-//   doc.text("Date: " + new Date().toLocaleDateString("en-GB"), 150, y);
-
-//   y += 10;
-
-//   doc.text("Bill To:", 15, y);
-//   y += 6;
-//   doc.text(currentCustomerName, 15, y);
-
-//   y += 15;
-
-//   // 🔷 TABLE HEADER BACKGROUND
-//   doc.setFillColor(230, 230, 230);
-//   doc.rect(10, y - 5, 190, 8, "F");
-
-//   // 🔷 COLUMN HEADERS (Proper Spacing)
-//   doc.setFontSize(11);
-//   doc.text("Date", 12, y);
-//   doc.text("Item", 40, y);
-//   doc.text("Qty", 120, y);
-//   doc.text("Rate", 140, y);
-//   doc.text("Amount", 165, y);
-
-//   y += 10;
-
-//   let subtotal = 0;
-
-//   // currentLedgerData.forEach((item) => {
-
-//   //   const rate = item.amount / item.qty;
-//   //   subtotal += item.amount;
-
-//   //   doc.text(item.date, 12, y);
-//   //   doc.text(item.product.substring(0, 25), 40, y); // prevent overflow
-//   //   doc.text(String(item.qty), 120, y);
-//   //   doc.text("Rs " + rate.toFixed(2), 140, y);
-//   //   doc.text("Rs " + item.amount.toFixed(2), 165, y);
-
-//   //   y += 8;
-//   // });
-//   currentLedgerData.forEach((item) => {
-
-//   // Only show credit items
-//   if (item.type !== "credit") return;
-
-//   const rate = item.amount / item.qty;
-//   subtotal += item.amount;
-
-//   doc.text(item.date, 12, y);
-//   doc.text(item.product.substring(0, 25), 40, y);
-//   doc.text(String(item.qty), 120, y);
-//   doc.text("Rs " + rate.toFixed(2), 140, y);
-//   doc.text("Rs " + item.amount.toFixed(2), 165, y);
-
-//   y += 8;
-// });
-
-//   y += 10;
-
-//   // 🔷 TOTAL SECTION
-//   doc.line(120, y - 5, 195, y - 5);
-
-//   doc.setFontSize(13);
-//   doc.text("Total:", 140, y);
-//   doc.text("Rs " + subtotal.toFixed(2), 165, y);
-
-//   y += 20;
-
-//   // 🔷 FOOTER
-//   doc.setFillColor(43, 104, 126);
-//   doc.rect(0, 280, 210, 15, "F");
-
-//   doc.setTextColor(255, 255, 255);
-//   doc.setFontSize(10);
-//   doc.text("Thank you for your business!", 70, 290);
-
-//   doc.save(currentCustomerName + "_Invoice.pdf");
-// };
-// window.generatePDF = function () {
-
-//   if (!currentLedgerData || currentLedgerData.length === 0) {
-//     alert("No data available to generate PDF.");
-//     return;
-//   }
-
-//   const { jsPDF } = window.jspdf;
-//   const doc = new jsPDF();
-
-//   let y = 20;
-
-//   // 🔷 HEADER
-//   doc.setFillColor(43, 104, 126);
-//   doc.rect(0, 0, 210, 30, "F");
-
-//   doc.setTextColor(255, 255, 255);
-//   doc.setFontSize(22);
-//   doc.text("INVOICE", 15, 20);
-
-//   doc.setFontSize(12);
-//   doc.text("Gulati Traders", 150, 15);
-//   doc.text("Shiamgir", 150, 20);
-//   doc.text("Phone: xxx", 150, 25);
-
-//   doc.setTextColor(0, 0, 0);
-
-//   y = 40;
-
-//   doc.setFontSize(12);
-//   doc.text("Invoice No: " + Math.floor(Math.random() * 100000), 15, y);
-//   doc.text("Date: " + new Date().toLocaleDateString("en-GB"), 150, y);
-
-//   y += 10;
-
-//   doc.text("Bill To:", 15, y);
-//   y += 6;
-//   doc.text(currentCustomerName, 15, y);
-
-//   y += 15;
-
-//   // 🔷 TABLE HEADER
-//   doc.setFillColor(230, 230, 230);
-//   doc.rect(10, y - 5, 190, 8, "F");
-
-//   doc.setFontSize(11);
-//   doc.text("Date", 12, y);
-//   doc.text("Item", 40, y);
-//   doc.text("Qty", 120, y);
-//   doc.text("Rate", 140, y);
-//   doc.text("Amount", 165, y);
-
-//   y += 10;
-
-//   let creditTotal = 0;
-//   let paymentTotal = 0;
-
-//   // 🔥 Calculate totals properly
-//   currentLedgerData.forEach((item) => {
-
-//     if (item.type === "credit") {
-//       creditTotal += item.amount;
-
-//       const rate = item.amount / item.qty;
-
-//       doc.text(item.date, 12, y);
-//       doc.text(item.product.substring(0, 25), 40, y);
-//       doc.text(String(item.qty), 120, y);
-//       doc.text("Rs " + rate.toFixed(2), 140, y);
-//       doc.text("Rs " + item.amount.toFixed(2), 165, y);
-
-//       y += 8;
-//     }
-
-//     if (item.type === "payment") {
-//       paymentTotal += item.amount;
-//     }
-
-//   });
-
-//   const finalAmount = creditTotal - paymentTotal;
-
-//   y += 10;
-
-//   // 🔷 TOTAL SECTION
-//   doc.line(120, y - 5, 195, y - 5);
-
-//   doc.setFontSize(13);
-//   doc.text("Total:", 140, y);
-//   doc.text("Rs " + finalAmount.toFixed(2), 165, y);
-
-//   y += 20;
-
-//   // 🔷 FOOTER
-//   doc.setFillColor(43, 104, 126);
-//   doc.rect(0, 280, 210, 15, "F");
-
-//   doc.setTextColor(255, 255, 255);
-//   doc.setFontSize(10);
-//   doc.text("Thank you for your business!", 70, 290);
-
-//   doc.save(currentCustomerName + "_Invoice.pdf");
-// };
 
 window.generatePDF = function () {
 
@@ -1806,58 +1398,6 @@ window.generateFullLedgerPDF = function () {
 
   doc.save(currentCustomerName + "_Full_Ledger.pdf");
 };
-
-// window.addPayment = async function () {
-
-//   let amount = prompt("Enter payment amount:");
-
-//   amount = Number(amount);
-
-//   if (isNaN(amount) || amount <= 0) {
-//     alert("Invalid amount");
-//     return;
-//   }
-
-//   await addDoc(
-//     collection(db, "customers", currentCustomerId, "ledger"),
-//     {
-//       product: "Payment",
-//       qty: 0,
-//       amount: amount,
-//       paymentType: "payment",
-//       date: new Date()
-//     }
-//   );
-
-//   alert("Payment added successfully!");
-
-// };
-// window.addPayment = async function () {
-
-//   const amountInput = prompt("Enter amount received from customer:");
-//   const amount = Number(amountInput);
-
-//   if (isNaN(amount) || amount <= 0) {
-//     alert("Invalid amount");
-//     return;
-//   }
-
-//   const ledgerRef = collection(db, "customers", currentCustomerId, "ledger");
-
-//   // 🔥 Just add payment as advance entry
-//   await addDoc(ledgerRef, {
-//     product: "Payment Received",
-//     qty: 0,
-//     amount: amount,
-//     paymentType: "advance",
-//     date: new Date(),
-//     status: "active"
-//   });
-
-//   alert("Payment added successfully!");
-
-// };
-
 
 window.addPayment = async function () {
 

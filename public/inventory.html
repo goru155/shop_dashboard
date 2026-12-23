@@ -169,7 +169,50 @@ tr:hover {
   background: #fef5e7;
 }
 
-/* ================= CUSTOMER SEARCH ================= */
+td .weight-options {
+  display: inline-flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+td .weight-option {
+  padding: 2px 6px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+td .weight-option.low-stock {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+td .weight-option.out-of-stock {
+  background: #fee2e2;
+  border-color: #dc2626;
+  color: #b91c1c;
+  text-decoration: line-through;
+}
+
+td .weight-options-controls {
+  display: inline-flex;
+  gap: 2px;
+  margin-top: 3px;
+}
+
+td .weight-add-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* ================= MOBILE ADJUSTMENTS ================= */
 
 .custSearch {
   width: 95%;
@@ -391,8 +434,15 @@ td select {
 
   <div class="row">
     <input id="pname" placeholder="Product name">
-    <input id="pprice" type="number" placeholder="Price">
-    <input id="pstock" type="number" placeholder="Stock">
+    <input id="pprice" type="number" min="0" step="0.01" placeholder="Price (₹)">
+    <input id="pweight" type="number" min="1" step="1" list="weightPresets" placeholder="Weight (grams)">
+    <datalist id="weightPresets">
+      <option value="100"></option><option value="200"></option><option value="300"></option>
+      <option value="400"></option><option value="500"></option><option value="600"></option>
+      <option value="700"></option><option value="800"></option><option value="900"></option>
+      <option value="1000"></option>
+    </datalist>
+    <input id="pstock" type="number" min="0" step="1" placeholder="Stock">
     <select id="pcategory">
       <option value="General">General</option>
     </select>
@@ -412,6 +462,7 @@ td select {
           <th>Sold To</th>
           <th>Qty</th>
           <th>Cash / Credit</th>
+          <th>Manage Weights</th>
           <th>Remove</th>
         </tr>
       </thead>
