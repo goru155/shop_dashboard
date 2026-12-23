@@ -435,13 +435,13 @@ td select {
   <div class="row">
     <input id="pname" placeholder="Product name">
     <input id="pprice" type="number" min="0" step="0.01" placeholder="Price (₹)">
-    <input id="pweight" type="number" min="1" step="1" list="weightPresets" placeholder="Weight (grams)">
-    <datalist id="weightPresets">
-      <option value="100"></option><option value="200"></option><option value="300"></option>
-      <option value="400"></option><option value="500"></option><option value="600"></option>
-      <option value="700"></option><option value="800"></option><option value="900"></option>
-      <option value="1000"></option>
-    </datalist>
+    <select id="pweightUnit" aria-label="Product quantity unit" onchange="updateWeightPresets()">
+      <option value="g">Grams (g)</option>
+      <option value="kg">Kilograms (kg)</option>
+      <option value="nos">Numbers (nos)</option>
+    </select>
+    <input id="pweight" type="number" min="1" step="1" list="weightPresets" placeholder="Weight / count">
+    <datalist id="weightPresets"></datalist>
     <input id="pstock" type="number" min="0" step="1" placeholder="Stock">
     <select id="pcategory">
       <option value="General">General</option>
@@ -462,7 +462,7 @@ td select {
           <th>Sold To</th>
           <th>Qty</th>
           <th>Cash / Credit</th>
-          <th>Manage Weights</th>
+          <th>Manage Weight / Unit</th>
           <th>Remove</th>
         </tr>
       </thead>

@@ -220,12 +220,34 @@ function updateCategoryDropdowns() {
   }
 }
 
+/* WEIGHT / UNIT PRESETS: grams 100-1000 by 100; kg and nos 1-10 by 1. */
+const getWeightUnitLabel = (unit) => unit === "kg" ? "kg" : unit === "nos" ? "nos" : "g";
+const formatProductWeight = (value, unit) => `${Number(value)} ${getWeightUnitLabel(unit)}`;
+window.updateWeightPresets = () => {
+  const unit = document.getElementById("pweightUnit")?.value || "g";
+  const presets = unit === "g" ? Array.from({ length: 10 }, (_, i) => (i + 1) * 100) : Array.from({ length: 10 }, (_, i) => i + 1);
+  const datalist = document.getElementById("weightPresets");
+  const input = document.getElementById("pweight");
+  if (datalist) datalist.innerHTML = presets.map(value => `<option value="${value}"></option>`).join("");
+  if (input) { input.min = "1"; input.step = "1"; input.placeholder = unit === "g" ? "100-1000 grams" : unit === "kg" ? "1-10 kg" : "1-10 nos"; }
+};
+window.updateManagedWeightPresets = (id) => {
+  const unit = document.getElementById(`weight-unit-${id}`)?.value || "g";
+  const input = document.getElementById(`weight-${id}`);
+  const datalist = document.getElementById(`weight-presets-${id}`);
+  const presets = unit === "g" ? Array.from({ length: 10 }, (_, i) => (i + 1) * 100) : Array.from({ length: 10 }, (_, i) => i + 1);
+  if (datalist) datalist.innerHTML = presets.map(value => `<option value="${value}"></option>`).join("");
+  if (input) input.placeholder = unit === "g" ? "100-1000" : "1-10";
+};
+window.updateWeightPresets();
+
 /* ADD PRODUCT */
 window.addProduct = async () => {
   const pnameEl = document.getElementById("pname");
   const ppriceEl = document.getElementById("pprice");
   const pstockEl = document.getElementById("pstock");
   const pweightEl = document.getElementById("pweight");
+  const pweightUnit = document.getElementById("pweightUnit")?.value || "g";
   const pcatEl = document.getElementById("pcategory");
 
   const name = pnameEl?.value.trim();
@@ -237,15 +259,22 @@ window.addProduct = async () => {
   if (!name) return alert("Please enter product name");
   if (!Number.isFinite(price) || price < 0) return alert("Please enter a valid price");
   if (!Number.isInteger(stock) || stock < 0) return alert("Please enter a valid stock quantity");
-  if (!Number.isFinite(pweight) || pweight <= 0) return alert("Please enter a weight in grams greater than zero");
+  const maxWeight = pweightUnit === "g" ? 1000 : 10;
+  const minWeight = pweightUnit === "g" ? 100 : 1;
+  const stepWeight = pweightUnit === "g" ? 100 : 1;
+  if (!Number.isInteger(pweight) || pweight < minWeight || pweight > maxWeight || (pweight - minWeight) % stepWeight !== 0) {
+    return alert(pweightUnit === "g" ? "Enter grams from 100 to 1000 (presets every 100g)." : `Enter ${pweightUnit} from 1 to 10.`);
+  }
   try {
     await addDoc(collection(db, "inventory"), {
       name: name,
       category: pcat,
       price: price,
       stock: stock,
-      weight: `${pweight}g`,
-      weightGrams: pweight,
+      weight: formatProductWeight(pweight, pweightUnit),
+      weightUnit: pweightUnit,
+      weightValue: pweight,
+      ...(pweightUnit === "g" ? { weightGrams: pweight } : {}),
       isVisible: true,
       lowStockThreshold: 5,
       createdAt: new Date()
@@ -467,19 +496,24 @@ window.deleteProduct = async (id) => {
   }
 };
 
-/* MANAGE WEIGHT (each inventory document is one sellable weight variant) */
+/* MANAGE WEIGHT / UNIT (each inventory document is one sellable variant) */
 window.saveProductWeight = async (id) => {
   const input = document.getElementById(`weight-${id}`);
-  const weightGrams = Number(input?.value);
-  if (!Number.isFinite(weightGrams) || weightGrams <= 0) {
-    alert("Enter a weight in grams greater than zero.");
+  const unitInput = document.getElementById(`weight-unit-${id}`);
+  const weightValue = Number(input?.value);
+  const weightUnit = unitInput?.value || "g";
+  const minWeight = weightUnit === "g" ? 100 : 1;
+  const maxWeight = weightUnit === "g" ? 1000 : 10;
+  if (!Number.isInteger(weightValue) || weightValue < minWeight || weightValue > maxWeight || (weightValue - minWeight) % (weightUnit === "g" ? 100 : 1) !== 0) {
+    alert(weightUnit === "g" ? "Enter grams from 100 to 1000 (presets every 100g)." : `Enter ${weightUnit} from 1 to 10.`);
     return;
   }
-
   try {
     await updateDoc(doc(db, "inventory", id), {
-      weight: `${weightGrams}g`,
-      weightGrams,
+      weight: formatProductWeight(weightValue, weightUnit),
+      weightUnit,
+      weightValue,
+      ...(weightUnit === "g" ? { weightGrams: weightValue } : { weightGrams: null }),
       updatedAt: new Date()
     });
   } catch (err) {
@@ -593,9 +627,15 @@ function renderInventory(products) {
         <td><button onclick="restockProduct(${inlineArg(p.id)}, ${Number(p.stock) || 0})" style="background: #28a745;">Restock</button></td>
         ${renderSellControls(p)}
         <td>
-          <div style="display:flex;align-items:center;gap:6px;min-width:130px;">
+          <div style="display:flex;align-items:center;gap:6px;min-width:190px;">
+            <select id="weight-unit-${escapeHtml(p.id)}" onchange="updateManagedWeightPresets(${inlineArg(p.id)})" style="width:76px;">
+              <option value="g" ${(p.weightUnit || (String(p.weight || "").includes("g") ? "g" : "g")) === "g" ? "selected" : ""}>g</option>
+              <option value="kg" ${p.weightUnit === "kg" ? "selected" : ""}>kg</option>
+              <option value="nos" ${p.weightUnit === "nos" ? "selected" : ""}>nos</option>
+            </select>
             <input type="number" min="1" step="1" id="weight-${escapeHtml(p.id)}"
-              value="${escapeHtml(p.weightGrams ?? (parseFloat(p.weight) || ""))}" placeholder="grams" style="width:76px;">
+              value="${escapeHtml(p.weightValue ?? p.weightGrams ?? (parseFloat(p.weight) || ""))}" placeholder="value" list="weight-presets-${escapeHtml(p.id)}" style="width:65px;">
+            <datalist id="weight-presets-${escapeHtml(p.id)}"></datalist>
             <button type="button" onclick="saveProductWeight(${inlineArg(p.id)})">Save</button>
           </div>
         </td>
@@ -606,6 +646,7 @@ function renderInventory(products) {
   });
 
   inventoryList.innerHTML = html;
+  inventoryCache.forEach(product => window.updateManagedWeightPresets(product.id));
 }
 
 if (inventoryList) {
