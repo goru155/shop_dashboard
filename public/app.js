@@ -221,25 +221,115 @@ function updateCategoryDropdowns() {
 }
 
 /* WEIGHT / UNIT PRESETS: grams 100-1000 by 100; kg and nos 1-10 by 1. */
-const getWeightUnitLabel = (unit) => unit === "kg" ? "kg" : unit === "nos" ? "nos" : "g";
-const formatProductWeight = (value, unit) => `${Number(value)} ${getWeightUnitLabel(unit)}`;
+
+const WEIGHT_UNIT_CONFIG = {
+  g: {
+    label: "g",
+    min: 100,
+    max: 1000,
+    step: 100,
+    placeholder: "100-1000 grams",
+    presets: Array.from({ length: 10 }, (_, i) => (i + 1) * 100)
+  },
+  kg: {
+    label: "kg",
+    min: 1,
+    max: 10,
+    step: 1,
+    placeholder: "1-10 kg",
+    presets: Array.from({ length: 10 }, (_, i) => i + 1)
+  },
+  mL: {
+    label: "mL",
+    min: 100,
+    max: 1000,
+    step: 100,
+    placeholder: "100-1000 mL",
+    presets: Array.from({ length: 10 }, (_, i) => (i + 1) * 100)
+  },
+  L: {
+    label: "L",
+    min: 1,
+    max: 10,
+    step: 1,
+    placeholder: "1-10 litres",
+    presets: Array.from({ length: 10 }, (_, i) => i + 1)
+  },
+  nos: {
+    label: "nos",
+    min: 1,
+    max: 10,
+    step: 1,
+    placeholder: "1-10 numbers",
+    presets: Array.from({ length: 10 }, (_, i) => i + 1)
+  },
+  pcs: {
+    label: "pcs",
+    min: 1,
+    max: 10,
+    step: 1,
+    placeholder: "1-10 pieces",
+    presets: Array.from({ length: 10 }, (_, i) => i + 1)
+  }
+};
+
+const getWeightUnitLabel = (unit) =>
+  WEIGHT_UNIT_CONFIG[unit]?.label || "g";
+
+const formatProductWeight = (value, unit) =>
+  `${Number(value)} ${getWeightUnitLabel(unit)}`;
+
+function applyWeightPresets(unit, input, datalist) {
+  const config = WEIGHT_UNIT_CONFIG[unit] || WEIGHT_UNIT_CONFIG.g;
+
+  if (datalist) {
+    datalist.innerHTML = config.presets
+      .map(value => `<option value="${value}"></option>`)
+      .join("");
+  }
+
+  if (input) {
+    input.min = String(config.min);
+    input.max = String(config.max);
+    input.step = String(config.step);
+    input.placeholder = config.placeholder;
+    input.setCustomValidity("");
+  }
+}
+
 window.updateWeightPresets = () => {
   const unit = document.getElementById("pweightUnit")?.value || "g";
-  const presets = unit === "g" ? Array.from({ length: 10 }, (_, i) => (i + 1) * 100) : Array.from({ length: 10 }, (_, i) => i + 1);
-  const datalist = document.getElementById("weightPresets");
   const input = document.getElementById("pweight");
-  if (datalist) datalist.innerHTML = presets.map(value => `<option value="${value}"></option>`).join("");
-  if (input) { input.min = "1"; input.step = "1"; input.placeholder = unit === "g" ? "100-1000 grams" : unit === "kg" ? "1-10 kg" : "1-10 nos"; }
+  const datalist = document.getElementById("weightPresets");
+
+  applyWeightPresets(unit, input, datalist);
 };
+
 window.updateManagedWeightPresets = (id) => {
   const unit = document.getElementById(`weight-unit-${id}`)?.value || "g";
   const input = document.getElementById(`weight-${id}`);
   const datalist = document.getElementById(`weight-presets-${id}`);
-  const presets = unit === "g" ? Array.from({ length: 10 }, (_, i) => (i + 1) * 100) : Array.from({ length: 10 }, (_, i) => i + 1);
-  if (datalist) datalist.innerHTML = presets.map(value => `<option value="${value}"></option>`).join("");
-  if (input) input.placeholder = unit === "g" ? "100-1000" : "1-10";
+
+  applyWeightPresets(unit, input, datalist);
 };
+
+function validateProductWeight(value, unit) {
+  const config = WEIGHT_UNIT_CONFIG[unit];
+
+  if (!config) return false;
+
+  const amount = Number(value);
+
+  return (
+    Number.isInteger(amount) &&
+    amount >= config.min &&
+    amount <= config.max &&
+    (amount - config.min) % config.step === 0
+  );
+}
+
 window.updateWeightPresets();
+
 
 /* ADD PRODUCT */
 window.addProduct = async () => {
@@ -631,7 +721,10 @@ function renderInventory(products) {
             <select id="weight-unit-${escapeHtml(p.id)}" onchange="updateManagedWeightPresets(${inlineArg(p.id)})" style="width:76px;">
               <option value="g" ${(p.weightUnit || (String(p.weight || "").includes("g") ? "g" : "g")) === "g" ? "selected" : ""}>g</option>
               <option value="kg" ${p.weightUnit === "kg" ? "selected" : ""}>kg</option>
+              <option value="mL" ${p.weightUnit === "mL" ? "selected" : ""}>mL</option>
+              <option value="L" ${p.weightUnit === "L" ? "selected" : ""}>L</option>
               <option value="nos" ${p.weightUnit === "nos" ? "selected" : ""}>nos</option>
+              <option value="pcs" ${p.weightUnit === "pcs" ? "selected" : ""}>pcs</option>
             </select>
             <input type="number" min="1" step="1" id="weight-${escapeHtml(p.id)}"
               value="${escapeHtml(p.weightValue ?? p.weightGrams ?? (parseFloat(p.weight) || ""))}" placeholder="value" list="weight-presets-${escapeHtml(p.id)}" style="width:65px;">
