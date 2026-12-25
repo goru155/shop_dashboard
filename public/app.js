@@ -258,6 +258,8 @@ window.renderCategoryManager = () => {
         </label>
         ${normalizeCategoryName(category) !== "general" ? `
           <button type="button" class="category-remove-btn"
+            aria-label="Remove category ${safeCategory}"
+            title="Remove category ${safeCategory}"
             onclick="removeCategory(${inlineArg(category)})">Remove</button>
         ` : ""}
       </div>

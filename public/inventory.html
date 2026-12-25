@@ -431,22 +431,44 @@ td select {
 }
 .category-manager-item.is-hidden { background: #f8fafc; color: #64748b; }
 .category-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
-  padding: 6px 9px;
+  min-width: 88px;
+  min-height: 44px;
+  padding: 10px 14px;
   border: 0;
-  border-radius: 5px;
-  background: #dc3545;
+  border-radius: 6px;
+  background: #b42332;
   color: #fff;
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
+  touch-action: manipulation;
+}
+.category-remove-btn:hover { background: #941b28; }
+.category-remove-btn:focus-visible {
+  outline: 3px solid #152932;
+  outline-offset: 3px;
 }
 .category-remove-btn:disabled { opacity: .55; cursor: not-allowed; }
 .category-manager-loading { grid-column: 1 / -1; margin: 0; color: #64748b; }
 @media (max-width: 650px) {
   .category-manager-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 420px) {
+@media (max-width: 480px) {
+  .category-manager { padding: 12px; }
   .category-manager-grid { grid-template-columns: 1fr; }
+  .category-manager-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+  .category-manager-label { min-height: 32px; }
+  .category-remove-btn { width: 100%; }
 }
 
 </style>
