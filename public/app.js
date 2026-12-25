@@ -172,14 +172,21 @@ window.selectCustomer = function (rowId, custId, custName) {
 
 /* CATEGORY MANAGEMENT & REALTIME LISTENERS */
 window.categoriesCache = ["General"];
+window.categoryDocsCache = [];
 
 onSnapshot(collection(db, "categories"), snap => {
   const cats = new Set(["General"]);
+  window.categoryDocsCache = [];
   snap.forEach(d => {
-    if (d.data().name) cats.add(d.data().name);
+    const data = d.data() || {};
+    if (data.name) {
+      cats.add(data.name);
+      window.categoryDocsCache.push({ id: d.id, name: data.name, isVisible: data.isVisible !== false });
+    }
   });
   window.categoriesCache = Array.from(cats);
   updateCategoryDropdowns();
+  if (typeof window.renderCategoryManager === "function") window.renderCategoryManager();
   if (typeof applyInventoryView === "function") {
     applyInventoryView();
   }
@@ -219,6 +226,136 @@ function updateCategoryDropdowns() {
     }
   }
 }
+
+/* CATEGORY DISPLAY / REMOVAL */
+function normalizeCategoryName(value) {
+  return String(value || "General").trim().toLowerCase();
+}
+
+window.renderCategoryManager = () => {
+  const container = document.getElementById("categoryManagerGrid");
+  if (!container) return;
+
+  const names = new Set(["General", ...(window.categoriesCache || [])]);
+  (inventoryCache || []).forEach(product => names.add(String(product.category || "General").trim()));
+
+  // Keep the natural Firestore/product discovery order; no category ranking is imposed.
+  const categories = Array.from(names).filter(Boolean);
+
+  container.innerHTML = categories.map(category => {
+    const docs = (window.categoryDocsCache || []).filter(item =>
+      normalizeCategoryName(item.name) === normalizeCategoryName(category)
+    );
+    const isVisible = docs.length === 0 || docs.every(item => item.isVisible !== false);
+    const safeCategory = escapeHtml(category);
+    return `
+      <div class="category-manager-item ${isVisible ? "" : "is-hidden"}">
+        <label class="category-manager-label">
+          <input type="checkbox" ${isVisible ? "checked" : ""}
+            aria-label="Show ${safeCategory} on customer storefront"
+            onchange="toggleCategoryVisibility(${inlineArg(category)}, this.checked)">
+          <span>${safeCategory}</span>
+        </label>
+        ${normalizeCategoryName(category) !== "general" ? `
+          <button type="button" class="category-remove-btn"
+            onclick="removeCategory(${inlineArg(category)})">Remove</button>
+        ` : ""}
+      </div>
+    `;
+  }).join("");
+};
+
+window.toggleCategoryVisibility = async (category, isVisible) => {
+  try {
+    const matches = (window.categoryDocsCache || []).filter(item =>
+      normalizeCategoryName(item.name) === normalizeCategoryName(category)
+    );
+
+    if (matches.length) {
+      for (let i = 0; i < matches.length; i += 450) {
+        const batch = writeBatch(db);
+        matches.slice(i, i + 450).forEach(item => {
+          batch.update(doc(db, "categories", item.id), { isVisible, updatedAt: new Date() });
+        });
+        await batch.commit();
+      }
+    } else {
+      const categoryId = `category_${encodeURIComponent(normalizeCategoryName(category))}`;
+      await setDoc(doc(db, "categories", categoryId), {
+        name: category, isVisible, createdAt: new Date(), updatedAt: new Date()
+      }, { merge: true });
+    }
+
+    window.categoryDocsCache = (window.categoryDocsCache || []).map(item =>
+      normalizeCategoryName(item.name) === normalizeCategoryName(category)
+        ? { ...item, isVisible } : item
+    );
+    window.renderCategoryManager();
+  } catch (error) {
+    console.error("Category visibility update failed:", error);
+    alert("Could not update category visibility: " + error.message);
+    window.renderCategoryManager();
+  }
+};
+
+window.removeCategory = async (category) => {
+  if (normalizeCategoryName(category) === "general") {
+    alert("The General category cannot be removed.");
+    return;
+  }
+
+  const products = (inventoryCache || []).filter(product =>
+    normalizeCategoryName(product.category) === normalizeCategoryName(category)
+  );
+  const confirmed = confirm(
+    `Remove the category "${category}"?\n\n` +
+    `${products.length} product(s) will be moved to General.\n` +
+    "The products themselves will not be deleted."
+  );
+  if (!confirmed) return;
+
+  try {
+    // Move every product first. The category is only deleted after all moves succeed.
+    for (let i = 0; i < products.length; i += 450) {
+      const batch = writeBatch(db);
+      products.slice(i, i + 450).forEach(product => {
+        batch.update(doc(db, "inventory", product.id), { category: "General" });
+      });
+      await batch.commit();
+    }
+
+    const categoryDocs = (window.categoryDocsCache || []).filter(item =>
+      normalizeCategoryName(item.name) === normalizeCategoryName(category)
+    );
+    for (let i = 0; i < categoryDocs.length; i += 450) {
+      const batch = writeBatch(db);
+      categoryDocs.slice(i, i + 450).forEach(item => {
+        batch.delete(doc(db, "categories", item.id));
+      });
+      await batch.commit();
+    }
+
+    inventoryCache.forEach(product => {
+      if (normalizeCategoryName(product.category) === normalizeCategoryName(category)) {
+        product.category = "General";
+      }
+    });
+    window.categoryDocsCache = (window.categoryDocsCache || []).filter(item =>
+      normalizeCategoryName(item.name) !== normalizeCategoryName(category)
+    );
+    window.categoriesCache = (window.categoriesCache || []).filter(item =>
+      normalizeCategoryName(item) !== normalizeCategoryName(category)
+    );
+
+    updateCategoryDropdowns();
+    window.renderCategoryManager();
+    applyInventoryView();
+    alert(`Category "${category}" removed. Its products are now in General.`);
+  } catch (error) {
+    console.error("Category removal failed:", error);
+    alert("Category removal did not finish. No products were intentionally deleted. Refresh the inventory and retry if needed. Details: " + error.message);
+  }
+};
 
 /* WEIGHT / UNIT PRESETS: grams 100-1000 by 100; kg and nos 1-10 by 1. */
 
@@ -749,6 +886,7 @@ if (inventoryList) {
       inventoryCache.push({ id: d.id, ...normalizeProduct(d.data()) });
     });
     applyInventoryView();
+    if (typeof window.renderCategoryManager === "function") window.renderCategoryManager();
   }, (err) => {
     console.error("Error loading inventory:", err);
     inventoryList.innerHTML = `<tr><td colspan="10" style="padding: 20px; color: red;">Error loading inventory: ${escapeHtml(err.message)}</td></tr>`;
