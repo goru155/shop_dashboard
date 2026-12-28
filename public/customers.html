@@ -12,6 +12,9 @@
 
   <style>
     body {
+      margin: 0;
+      padding: 15px;
+      box-sizing: border-box;
       font-family: var(--gt-font-body);
       background: #ffffff;
     }
@@ -24,6 +27,26 @@
       margin: 40px auto;
       border: 1px solid #e2e8ec;
       box-shadow: 0 4px 10px rgba(21,41,50,0.06);
+      box-sizing: border-box;
+    }
+
+    .customer-add-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .customer-add-row input {
+      flex: 1 1 240px;
+      min-width: 0;
+      width: auto;
+      box-sizing: border-box;
+    }
+
+    .customer-add-row button {
+      margin-left: 0;
+      white-space: nowrap;
     }
 
     h2 {
@@ -59,10 +82,32 @@
     .table-container {
       max-height: 450px;
       overflow-y: auto;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
       border: 1px solid #e2e8ec;
       margin-top: 20px;
       border-radius: 8px;
       width: 100%;
+    }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 10px;
+      }
+
+      .card {
+        margin: 16px auto;
+        padding: 14px;
+      }
+
+      th, td {
+        padding: 8px 6px;
+        font-size: 13px;
+      }
+
+      .customer-add-row button {
+        width: 100%;
+      }
     }
 
     table {
@@ -106,7 +151,7 @@
 <section class="card">
   <h2>Customer Management</h2>
 
-  <div>
+  <div class="customer-add-row">
     <input id="cname" placeholder="Enter customer name">
     <button onclick="addCustomer()">Add Customer</button>
   </div>
@@ -161,7 +206,7 @@
 
   .customer-editor-card {
     width: min(480px, 100%);
-    max-height: 90vh;
+    max-height: calc(100dvh - 32px);
     overflow-y: auto;
     background: #ffffff;
     border-radius: 14px;
@@ -170,6 +215,7 @@
     box-shadow: 0 18px 40px rgba(21, 41, 50, 0.22);
     display: grid;
     gap: 8px;
+    box-sizing: border-box;
   }
 
   .customer-editor-card label {
@@ -192,6 +238,7 @@
   .customer-editor-actions {
     display: flex;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 10px;
   }

@@ -89,6 +89,7 @@
     .table-container {
       max-height: 550px;
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
       border: 1px solid #ddd;
       border-radius: 10px;
       overflow-x: auto;
@@ -145,12 +146,13 @@
 
     .modal-content {
       background: white;
-      width: min(680px, 92vw);
-      margin: 40px auto;
+      width: min(680px, calc(100vw - 24px));
+      margin: 24px auto;
       border-radius: 20px;
       padding: 18px 18px 14px;
-      max-height: calc(100vh - 80px);
-      overflow: hidden;
+      max-height: calc(100dvh - 48px);
+      overflow-y: auto;
+      overflow-x: auto;
       box-sizing: border-box;
       box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18);
     }
@@ -228,6 +230,30 @@
       font-weight: 700;
       font-size: 16px;
     }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 10px;
+      }
+
+      .card {
+        padding: 14px;
+        margin-top: 14px;
+      }
+
+      .action-btn {
+        margin-left: 0;
+        margin-right: 4px;
+        margin-top: 4px;
+      }
+
+      .modal-content {
+        margin: 12px auto;
+        padding: 14px;
+        max-height: calc(100dvh - 24px);
+        border-radius: 14px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -257,8 +283,8 @@
     </p>
 
     <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #152932;">Shop Address / Landmark</label>
-    <div style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center;">
-      <input id="shopAddress" placeholder="e.g. Shop No. 12, Main Market" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; box-sizing: border-box; font-size: 14px; font-family: inherit; margin-bottom: 0;">
+    <div style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap;">
+      <input id="shopAddress" placeholder="e.g. Shop No. 12, Main Market" style="flex: 1 1 200px; min-width: 0; width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #cbd5e1; box-sizing: border-box; font-size: 14px; font-family: inherit; margin-bottom: 0;">
       <button type="button" onclick="geocodeAdminAddress()" style="background: #152932; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; white-space: nowrap; font-size: 13px; font-weight: 600; font-family: inherit;">
         🔍 Locate Address
       </button>

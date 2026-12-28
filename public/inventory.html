@@ -111,6 +111,7 @@ header nav a:hover {
 .table-container {
   width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid #ddd;
   border-radius: 10px;
   background: white;
@@ -347,6 +348,10 @@ td select {
 
 @media (max-width: 768px) {
 
+  body {
+    padding: 10px;
+  }
+
   th, td {
     padding: 6px 4px;
     font-size: 11px;
@@ -366,8 +371,22 @@ td select {
     align-items: flex-start;
   }
 
+  header nav a {
+    margin-left: 0;
+  }
+
   nav {
     margin-top: 6px;
+  }
+
+  #productSearch,
+  #categoryFilter {
+    max-width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .row button {
+    flex: 1 1 140px;
   }
 
 }
