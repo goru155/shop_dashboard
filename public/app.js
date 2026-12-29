@@ -6,7 +6,11 @@ import {
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+import {
+  getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject
+} from "https://www.gstatic.com/firebasejs/10.7.0/firebase-storage.js";
 import { createAdminNotificationsController } from "./adminNotifications.js";
+import { createImageManager, renderProductImageBadge } from "./imageManager.js";
 
 /* FIREBASE CONFIG */
 const env = (typeof window !== "undefined" && window.__ENV__) ? window.__ENV__ : {};
@@ -65,7 +69,21 @@ function reportWriteError(action, error) {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
+const storage = getStorage(app);
 let ledgerUnsubscribe = null;
+
+const imageManager = createImageManager({
+  db,
+  storage,
+  getInventory: () => inventoryCache,
+  escapeHtml,
+  firestoreHelpers: { doc, getDoc, setDoc, updateDoc },
+  storageHelpers: { ref: storageRef, uploadBytes, getDownloadURL, deleteObject },
+});
+if (document.getElementById("inventoryList") && document.getElementById("productImageModal")) {
+  imageManager.init();
+}
+window.openProductImageModal = (id) => imageManager.openManageModal(id);
 
 /* LOGIN */
 window.login = () => {
@@ -418,53 +436,159 @@ const getWeightUnitLabel = (unit) =>
 const formatProductWeight = (value, unit) =>
   `${Number(value)} ${getWeightUnitLabel(unit)}`;
 
-function applyWeightPresets(unit, input, datalist) {
+function renderWeightRangeLabels(labelsEl, config, currentValue, onSelectAttr) {
+  if (!labelsEl) return;
+  const numericVal = Number(currentValue);
+  labelsEl.innerHTML = config.presets
+    .map(value => {
+      const isActive = Number.isFinite(numericVal) && numericVal === value;
+      const onclickAttr = onSelectAttr ? ` onclick="${onSelectAttr}(${value})"` : "";
+      return `<span class="weight-range-label${isActive ? " is-active" : ""}" title="${value} ${config.label}"${onclickAttr}>${value}</span>`;
+    })
+    .join("");
+}
+
+function updateActiveWeightLabel(labelsEl, value) {
+  if (!labelsEl) return;
+  const numericVal = Number(value);
+  labelsEl.querySelectorAll(".weight-range-label").forEach(el => {
+    const isMatch = Number.isFinite(numericVal) && el.textContent.trim() === String(numericVal);
+    el.classList.toggle("is-active", isMatch);
+  });
+}
+
+function applyWeightPresets(unit, input, datalist, rangeInput, labelsEl, selectHandlerName) {
   const config = WEIGHT_UNIT_CONFIG[unit] || WEIGHT_UNIT_CONFIG.g;
+  const isCountUnit = unit === "nos" || unit === "pcs";
 
   if (datalist) {
     datalist.innerHTML = config.presets
-      .map(value => `<option value="${value}"></option>`)
+      .map(value => `<option value="${value}" label="${value} ${config.label}"></option>`)
       .join("");
   }
 
   if (input) {
-    input.min = String(config.min);
-    input.max = String(config.max);
-    input.step = String(config.step);
-    input.placeholder = config.placeholder;
+    input.min = isCountUnit ? "1" : "0.01";
+    input.removeAttribute("max");
+    input.step = isCountUnit ? "1" : "any";
+    input.placeholder = `Custom (${config.min}-${config.max})`;
     input.setCustomValidity("");
   }
+
+  if (rangeInput) {
+    rangeInput.min = String(config.min);
+    rangeInput.max = String(config.max);
+    rangeInput.step = String(config.step);
+
+    const parsed = Number(input?.value);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      const clamped = Math.min(config.max, Math.max(config.min, parsed));
+      rangeInput.value = String(clamped);
+    } else {
+      rangeInput.value = String(config.min);
+    }
+  }
+
+  renderWeightRangeLabels(labelsEl, config, input?.value, selectHandlerName);
 }
 
 window.updateWeightPresets = () => {
   const unit = document.getElementById("pweightUnit")?.value || "g";
   const input = document.getElementById("pweight");
   const datalist = document.getElementById("weightPresets");
+  const rangeInput = document.getElementById("pweightRange");
+  const labelsEl = document.getElementById("pweightRangeLabels");
 
-  applyWeightPresets(unit, input, datalist);
+  applyWeightPresets(unit, input, datalist, rangeInput, labelsEl, "selectAddWeightPreset");
+};
+
+window.syncWeightInputFromRange = () => {
+  const input = document.getElementById("pweight");
+  const rangeInput = document.getElementById("pweightRange");
+  const labelsEl = document.getElementById("pweightRangeLabels");
+  if (input && rangeInput) {
+    input.value = rangeInput.value;
+    updateActiveWeightLabel(labelsEl, rangeInput.value);
+  }
+};
+
+window.syncWeightRangeFromInput = () => {
+  const unit = document.getElementById("pweightUnit")?.value || "g";
+  const config = WEIGHT_UNIT_CONFIG[unit] || WEIGHT_UNIT_CONFIG.g;
+  const input = document.getElementById("pweight");
+  const rangeInput = document.getElementById("pweightRange");
+  const labelsEl = document.getElementById("pweightRangeLabels");
+  const val = Number(input?.value);
+  if (rangeInput && Number.isFinite(val) && val > 0) {
+    rangeInput.value = String(Math.min(config.max, Math.max(config.min, val)));
+  }
+  updateActiveWeightLabel(labelsEl, input?.value);
+};
+
+window.selectAddWeightPreset = (value) => {
+  const input = document.getElementById("pweight");
+  const rangeInput = document.getElementById("pweightRange");
+  const labelsEl = document.getElementById("pweightRangeLabels");
+  if (input) input.value = String(value);
+  if (rangeInput) rangeInput.value = String(value);
+  updateActiveWeightLabel(labelsEl, value);
 };
 
 window.updateManagedWeightPresets = (id) => {
   const unit = document.getElementById(`weight-unit-${id}`)?.value || "g";
   const input = document.getElementById(`weight-${id}`);
   const datalist = document.getElementById(`weight-presets-${id}`);
+  const rangeInput = document.getElementById(`weight-range-${id}`);
+  const labelsEl = document.getElementById(`weight-range-labels-${id}`);
 
-  applyWeightPresets(unit, input, datalist);
+  applyWeightPresets(unit, input, datalist, rangeInput, labelsEl, "");
+  if (labelsEl) {
+    labelsEl.querySelectorAll(".weight-range-label").forEach(el => {
+      const presetVal = Number(el.textContent.trim());
+      el.onclick = () => window.selectManagedWeightPreset(id, presetVal);
+    });
+  }
+};
+
+window.syncManagedWeightInputFromRange = (id) => {
+  const input = document.getElementById(`weight-${id}`);
+  const rangeInput = document.getElementById(`weight-range-${id}`);
+  const labelsEl = document.getElementById(`weight-range-labels-${id}`);
+  if (input && rangeInput) {
+    input.value = rangeInput.value;
+    updateActiveWeightLabel(labelsEl, rangeInput.value);
+  }
+};
+
+window.syncManagedWeightRangeFromInput = (id) => {
+  const unit = document.getElementById(`weight-unit-${id}`)?.value || "g";
+  const config = WEIGHT_UNIT_CONFIG[unit] || WEIGHT_UNIT_CONFIG.g;
+  const input = document.getElementById(`weight-${id}`);
+  const rangeInput = document.getElementById(`weight-range-${id}`);
+  const labelsEl = document.getElementById(`weight-range-labels-${id}`);
+  const val = Number(input?.value);
+  if (rangeInput && Number.isFinite(val) && val > 0) {
+    rangeInput.value = String(Math.min(config.max, Math.max(config.min, val)));
+  }
+  updateActiveWeightLabel(labelsEl, input?.value);
+};
+
+window.selectManagedWeightPreset = (id, value) => {
+  const input = document.getElementById(`weight-${id}`);
+  const rangeInput = document.getElementById(`weight-range-${id}`);
+  const labelsEl = document.getElementById(`weight-range-labels-${id}`);
+  if (input) input.value = String(value);
+  if (rangeInput) rangeInput.value = String(value);
+  updateActiveWeightLabel(labelsEl, value);
 };
 
 function validateProductWeight(value, unit) {
   const config = WEIGHT_UNIT_CONFIG[unit];
-
   if (!config) return false;
-
   const amount = Number(value);
-
-  return (
-    Number.isInteger(amount) &&
-    amount >= config.min &&
-    amount <= config.max &&
-    (amount - config.min) % config.step === 0
-  );
+  if (!Number.isFinite(amount) || amount <= 0) return false;
+  if ((unit === "nos" || unit === "pcs") && !Number.isInteger(amount)) return false;
+  return true;
 }
 
 window.updateWeightPresets();
@@ -478,8 +602,10 @@ window.addProduct = async () => {
   const pweightEl = document.getElementById("pweight");
   const pweightUnit = document.getElementById("pweightUnit")?.value || "g";
   const pcatEl = document.getElementById("pcategory");
+  const pimageFileEl = document.getElementById("pimageFile");
 
   const name = pnameEl?.value.trim();
+  const manualFile = pimageFileEl?.files?.[0] || null;
   const pcat = pcatEl?.value || "General";
   const price = Number(ppriceEl?.value) || 0;
   const stock = Number(pstockEl?.value) || 0;
@@ -488,30 +614,40 @@ window.addProduct = async () => {
   if (!name) return alert("Please enter product name");
   if (!Number.isFinite(price) || price < 0) return alert("Please enter a valid price");
   if (!Number.isInteger(stock) || stock < 0) return alert("Please enter a valid stock quantity");
-  const maxWeight = pweightUnit === "g" ? 1000 : 10;
-  const minWeight = pweightUnit === "g" ? 100 : 1;
-  const stepWeight = pweightUnit === "g" ? 100 : 1;
-  if (!Number.isInteger(pweight) || pweight < minWeight || pweight > maxWeight || (pweight - minWeight) % stepWeight !== 0) {
-    return alert(pweightUnit === "g" ? "Enter grams from 100 to 1000 (presets every 100g)." : `Enter ${pweightUnit} from 1 to 10.`);
+  if (!validateProductWeight(pweight, pweightUnit)) {
+    return alert(
+      pweightUnit === "nos" || pweightUnit === "pcs"
+        ? `Enter a valid whole number greater than 0 for ${pweightUnit}.`
+        : `Enter a valid positive ${pweightUnit} value (preset or custom).`
+    );
   }
+  const productData = {
+    name: name,
+    category: pcat,
+    price: price,
+    stock: stock,
+    weight: formatProductWeight(pweight, pweightUnit),
+    weightUnit: pweightUnit,
+    weightValue: pweight,
+    ...(pweightUnit === "g" ? { weightGrams: pweight } : {}),
+    image_match_status: "missing",
+    isVisible: true,
+    lowStockThreshold: 5,
+    createdAt: new Date()
+  };
   try {
-    await addDoc(collection(db, "inventory"), {
-      name: name,
-      category: pcat,
-      price: price,
-      stock: stock,
-      weight: formatProductWeight(pweight, pweightUnit),
-      weightUnit: pweightUnit,
-      weightValue: pweight,
-      ...(pweightUnit === "g" ? { weightGrams: pweight } : {}),
-      isVisible: true,
-      lowStockThreshold: 5,
-      createdAt: new Date()
-    });
+    const docRef = await addDoc(collection(db, "inventory"), productData);
     if (pnameEl) pnameEl.value = "";
     if (ppriceEl) ppriceEl.value = "";
     if (pstockEl) pstockEl.value = "";
     if (pweightEl) pweightEl.value = "";
+    if (pimageFileEl) pimageFileEl.value = "";
+    window.updateWeightPresets();
+
+    // Non-blocking image upload or auto-lookup
+    if (typeof imageManager?.handleNewProductCreated === "function") {
+      imageManager.handleNewProductCreated(docRef.id, productData, manualFile);
+    }
   } catch (err) {
     alert("Error adding product: " + err.message);
   }
@@ -731,10 +867,12 @@ window.saveProductWeight = async (id) => {
   const unitInput = document.getElementById(`weight-unit-${id}`);
   const weightValue = Number(input?.value);
   const weightUnit = unitInput?.value || "g";
-  const minWeight = weightUnit === "g" ? 100 : 1;
-  const maxWeight = weightUnit === "g" ? 1000 : 10;
-  if (!Number.isInteger(weightValue) || weightValue < minWeight || weightValue > maxWeight || (weightValue - minWeight) % (weightUnit === "g" ? 100 : 1) !== 0) {
-    alert(weightUnit === "g" ? "Enter grams from 100 to 1000 (presets every 100g)." : `Enter ${weightUnit} from 1 to 10.`);
+  if (!validateProductWeight(weightValue, weightUnit)) {
+    alert(
+      weightUnit === "nos" || weightUnit === "pcs"
+        ? `Enter a valid whole number greater than 0 for ${weightUnit}.`
+        : `Enter a valid positive ${weightUnit} value (preset or custom).`
+    );
     return;
   }
   try {
@@ -808,7 +946,7 @@ function renderInventory(products) {
   if (!products || products.length === 0) {
     inventoryList.innerHTML = `
       <tr>
-        <td colspan="10" style="padding: 30px 10px; color: #666; font-size: 13px; text-align: center;">
+        <td colspan="12" style="padding: 30px 10px; color: #666; font-size: 13px; text-align: center;">
           📦 No products found in the database.
           <br>
           <button type="button" onclick="seedSampleCatalog()" style="margin-top: 10px; padding: 6px 14px; background: #152932; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 12px;">
@@ -834,8 +972,17 @@ function renderInventory(products) {
       `<option value="${escapeHtml(c)}" ${c === currentCat ? 'selected' : ''}>${escapeHtml(c)}</option>`
     ).join("");
 
+    const imgInfo = renderProductImageBadge(p, escapeHtml);
+
     html += `
       <tr class="${rowClass}" data-product-id="${escapeHtml(p.id)}" style="${!isVisible ? 'opacity: 0.65; background: #fafafa;' : ''}">
+        <td>
+          <div class="inv-img-cell">
+            ${imgInfo.thumbHtml}
+            ${imgInfo.badgeHtml}
+            <button type="button" class="inv-img-manage-btn" onclick="openProductImageModal(${inlineArg(p.id)})">Image</button>
+          </div>
+        </td>
         <td><strong>${escapeHtml(p.name)}</strong>${isLowStock ? ` <span class="low-stock-badge">Low</span>` : ""}</td>
         <td>
           <select onchange="updateProductCategory(${inlineArg(p.id)}, this.value)">
@@ -856,19 +1003,25 @@ function renderInventory(products) {
         <td><button onclick="restockProduct(${inlineArg(p.id)}, ${Number(p.stock) || 0})" style="background: #28a745;">Restock</button></td>
         ${renderSellControls(p)}
         <td>
-          <div style="display:flex;align-items:center;gap:6px;min-width:190px;">
-            <select id="weight-unit-${escapeHtml(p.id)}" onchange="updateManagedWeightPresets(${inlineArg(p.id)})" style="width:76px;">
-              <option value="g" ${(p.weightUnit || (String(p.weight || "").includes("g") ? "g" : "g")) === "g" ? "selected" : ""}>g</option>
-              <option value="kg" ${p.weightUnit === "kg" ? "selected" : ""}>kg</option>
-              <option value="mL" ${p.weightUnit === "mL" ? "selected" : ""}>mL</option>
-              <option value="L" ${p.weightUnit === "L" ? "selected" : ""}>L</option>
-              <option value="nos" ${p.weightUnit === "nos" ? "selected" : ""}>nos</option>
-              <option value="pcs" ${p.weightUnit === "pcs" ? "selected" : ""}>pcs</option>
-            </select>
-            <input type="number" min="1" step="1" id="weight-${escapeHtml(p.id)}"
-              value="${escapeHtml(p.weightValue ?? p.weightGrams ?? (parseFloat(p.weight) || ""))}" placeholder="value" list="weight-presets-${escapeHtml(p.id)}" style="width:65px;">
+          <div class="weight-manage-group">
+            <div class="weight-manage-top">
+              <select id="weight-unit-${escapeHtml(p.id)}" onchange="updateManagedWeightPresets(${inlineArg(p.id)})">
+                <option value="g" ${(p.weightUnit || (String(p.weight || "").includes("g") ? "g" : "g")) === "g" ? "selected" : ""}>g</option>
+                <option value="kg" ${p.weightUnit === "kg" ? "selected" : ""}>kg</option>
+                <option value="mL" ${p.weightUnit === "mL" ? "selected" : ""}>mL</option>
+                <option value="L" ${p.weightUnit === "L" ? "selected" : ""}>L</option>
+                <option value="nos" ${p.weightUnit === "nos" ? "selected" : ""}>nos</option>
+                <option value="pcs" ${p.weightUnit === "pcs" ? "selected" : ""}>pcs</option>
+              </select>
+              <input type="number" min="0.01" step="any" id="weight-${escapeHtml(p.id)}"
+                value="${escapeHtml(p.weightValue ?? p.weightGrams ?? (parseFloat(p.weight) || ""))}" placeholder="val" list="weight-presets-${escapeHtml(p.id)}" oninput="syncManagedWeightRangeFromInput(${inlineArg(p.id)})">
+              <button type="button" onclick="saveProductWeight(${inlineArg(p.id)})">Save</button>
+            </div>
+            <div class="weight-range-control">
+              <input type="range" id="weight-range-${escapeHtml(p.id)}" class="weight-range-slider" min="100" max="1000" step="100" list="weight-presets-${escapeHtml(p.id)}" aria-label="Preset weight or count slider" oninput="syncManagedWeightInputFromRange(${inlineArg(p.id)})">
+              <div id="weight-range-labels-${escapeHtml(p.id)}" class="weight-range-labels"></div>
+            </div>
             <datalist id="weight-presets-${escapeHtml(p.id)}"></datalist>
-            <button type="button" onclick="saveProductWeight(${inlineArg(p.id)})">Save</button>
           </div>
         </td>
         <td>

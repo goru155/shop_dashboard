@@ -88,13 +88,15 @@ header nav a:hover {
 .row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
   margin-bottom: 15px;
 }
 
 .row input,
 .row select {
-  flex: 1 1 160px;
+  flex: 1 1 150px;
+  height: 36px;
   padding: 8px;
   border: 1px solid #ccc;
   border-radius: 6px;
@@ -103,7 +105,137 @@ header nav a:hover {
 
 .row button {
   flex: 0 0 auto;
-  padding: 8px 18px;
+  height: 36px;
+  padding: 0 18px;
+}
+
+/* ================= WEIGHT CUSTOM + PRESET RANGE ================= */
+
+.weight-input-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 2 1 360px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.row .weight-input-group .weight-custom-input {
+  flex: 0 0 120px;
+  width: 120px;
+  min-width: 100px;
+  height: 36px;
+}
+
+.weight-range-control {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  flex: 1 1 250px;
+  min-width: 240px;
+  overflow: hidden;
+}
+
+.row .weight-range-slider,
+.weight-range-slider {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 18px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  accent-color: #152932;
+  cursor: pointer;
+}
+
+.weight-range-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  font-size: 9px;
+  color: #64748b;
+  line-height: 1.1;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.weight-range-label {
+  cursor: pointer;
+  padding: 0 1px;
+  border-radius: 3px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.weight-range-label:hover {
+  color: #152932;
+  background: #fef5e7;
+}
+
+.weight-range-label.is-active {
+  color: #152932;
+  font-weight: 700;
+}
+
+.weight-manage-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  max-width: 210px;
+  min-width: 170px;
+  margin: 0 auto;
+}
+
+.weight-manage-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.weight-manage-top select {
+  width: 56px;
+  min-width: 0;
+  padding: 3px 2px;
+  font-size: 11px;
+}
+
+.weight-manage-top input[type="number"] {
+  flex: 1 1 0;
+  width: 54px;
+  min-width: 44px;
+  padding: 3px 4px;
+  font-size: 11px;
+  height: 24px;
+  box-sizing: border-box;
+}
+
+.weight-manage-top button {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  font-size: 11px;
+  height: 24px;
+  line-height: 1;
+}
+
+.weight-manage-group .weight-range-control {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  gap: 1px;
+}
+
+.weight-manage-group .weight-range-slider {
+  height: 14px;
+}
+
+.weight-manage-group .weight-range-labels {
+  font-size: 8px;
+  letter-spacing: -0.02em;
 }
 
 /* ================= TABLE ================= */
@@ -490,6 +622,410 @@ td select {
   .category-remove-btn { width: 100%; }
 }
 
+/* ================= HYBRID PRODUCT IMAGE MANAGEMENT ================= */
+
+.img-toolbar {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid #e2e8ec;
+  border-radius: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.img-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.img-toolbar-controls select {
+  min-width: 120px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.img-toolbar-controls input[type="range"] {
+  min-width: 90px;
+  width: 100px;
+  accent-color: #152932;
+}
+
+.img-toolbar-status {
+  font-size: 12px;
+  color: #475569;
+  font-weight: 600;
+  width: 100%;
+}
+
+.img-toolbar-status[data-type="success"] { color: #166534; }
+.img-toolbar-status[data-type="error"] { color: #b91c1c; }
+.img-toolbar-status[data-type="warning"] { color: #92400e; }
+
+.add-product-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.add-product-meta-row input[type="text"] {
+  flex: 1 1 150px;
+  height: 34px;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 13px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.add-product-meta-row input[type="file"] {
+  max-width: 240px;
+  font-size: 12px;
+  padding: 4px;
+}
+
+.inv-img-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 72px;
+}
+
+.inv-img-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 1px solid #e2e8ec;
+  background: #fff;
+  display: block;
+}
+
+.inv-img-placeholder {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: #94a3b8;
+}
+
+.inv-img-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.inv-img-badge.is-auto { background: #dcfce7; color: #166534; }
+.inv-img-badge.is-review { background: #fef3c7; color: #92400e; }
+.inv-img-badge.is-manual { background: #e0f2fe; color: #075985; }
+.inv-img-badge.is-failed { background: #fee2e2; color: #991b1b; }
+.inv-img-badge.is-missing { background: #f1f5f9; color: #475569; }
+
+.inv-img-manage-btn {
+  padding: 2px 7px;
+  font-size: 10px;
+  border-radius: 4px;
+}
+
+.img-modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(21, 41, 50, 0.58);
+  backdrop-filter: blur(2px);
+  z-index: 1200;
+  padding: 14px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.img-modal-overlay.is-open {
+  display: flex;
+}
+
+.img-modal-card {
+  width: min(820px, 100%);
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 12px;
+  border-top: 4px solid #e8a020;
+  box-shadow: 0 20px 45px rgba(21, 41, 50, 0.28);
+  padding: 18px;
+  box-sizing: border-box;
+}
+
+.img-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.img-modal-header h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #152932;
+}
+
+.img-modal-current {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  background: #f5f5f5;
+  border: 1px solid #e2e8ec;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+#imgModalCurrentPreview {
+  width: 110px;
+  height: 110px;
+  background: #fff;
+  border: 1px solid #e2e8ec;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+#imgModalCurrentPreview img {
+  width: 100%;
+  height: 100%;
+}
+
+.img-modal-meta {
+  flex: 1 1 200px;
+  font-size: 13px;
+  color: #334155;
+  display: grid;
+  gap: 4px;
+}
+
+.img-modal-attrib {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.img-modal-message {
+  display: none;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 10px;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.img-modal-message[data-type="success"] { background: #dcfce7; color: #166534; }
+.img-modal-message[data-type="error"] { background: #fee2e2; color: #991b1b; }
+.img-modal-message[data-type="warning"] { background: #fef3c7; color: #92400e; }
+
+.img-modal-search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.img-modal-search-bar input {
+  flex: 1 1 150px;
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+}
+
+.img-modal-upload-box {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.img-modal-upload-preview {
+  display: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.img-modal-upload-preview img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  border: 1px solid #e2e8ec;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.img-candidates-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.img-candidate-card {
+  border: 1px solid #e2e8ec;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.img-candidate-thumb {
+  height: 125px;
+  background: #f8fafc;
+  border-bottom: 1px solid #eef2f5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+
+.img-candidate-thumb img {
+  width: 100%;
+  height: 100%;
+}
+
+.img-candidate-info {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.img-candidate-badges {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.img-candidate-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #152932;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.img-candidate-meta,
+.img-candidate-reasons,
+.img-candidate-attrib {
+  font-size: 10.5px;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+.img-candidate-select-btn {
+  margin-top: auto;
+  width: 100%;
+  padding: 6px;
+  font-size: 11.5px;
+}
+
+.img-modal-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 20px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.bulk-progress-wrap {
+  width: 100%;
+  height: 8px;
+  background: #e2e8ec;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 8px 0;
+}
+
+.bulk-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: #e8a020;
+  transition: width 0.2s ease;
+}
+
+.bulk-item-list {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid #e2e8ec;
+  border-radius: 8px;
+  margin: 10px 0;
+}
+
+.bulk-item-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #eef2f5;
+  cursor: pointer;
+}
+
+.bulk-item-row:last-child {
+  border-bottom: none;
+}
+
+.bulk-item-main {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.bulk-item-main small {
+  color: #64748b;
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .img-modal-card {
+    padding: 12px;
+  }
+
+  .img-candidates-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 </style>
 </head>
 
@@ -562,6 +1098,26 @@ td select {
     </div>
   </div>
 
+  <div class="img-toolbar">
+    <div class="img-toolbar-controls">
+      <strong>🖼️ Product Images:</strong>
+      <label for="imgModeSetting">Mode</label>
+      <select id="imgModeSetting">
+        <option value="hybrid">Hybrid (Recommended)</option>
+        <option value="auto">Automatic</option>
+        <option value="manual">Manual Only</option>
+      </select>
+      <label for="imgThresholdSetting">Auto-Approve:</label>
+      <input id="imgThresholdSetting" type="range" min="40" max="99" step="1" value="78">
+      <span id="imgThresholdValue" style="font-weight:700;min-width:34px;">78%</span>
+      <button type="button" id="imgSaveConfigBtn">Save Mode</button>
+    </div>
+    <button type="button" id="openBulkFetchBtn" style="background:#e8a020;color:#152932;">
+      ✨ Bulk Fetch Images
+    </button>
+    <div id="imageManagerStatus" class="img-toolbar-status" aria-live="polite"></div>
+  </div>
+
   <div class="row">
     <input id="pname" placeholder="Product name">
     <input id="pprice" type="number" min="0" step="0.01" placeholder="Price (₹)">
@@ -573,7 +1129,13 @@ td select {
       <option value="nos">Numbers (nos)</option>
       <option value="pcs">Piece(s) (pcs)</option>
     </select>
-    <input id="pweight" type="number" min="1" step="1" list="weightPresets" placeholder="Weight / count">
+    <div class="weight-input-group">
+      <input id="pweight" class="weight-custom-input" type="number" min="0.01" step="any" list="weightPresets" placeholder="Custom or preset" aria-label="Custom weight or count" oninput="syncWeightRangeFromInput()">
+      <div class="weight-range-control">
+        <input id="pweightRange" class="weight-range-slider" type="range" min="100" max="1000" step="100" value="100" list="weightPresets" aria-label="Preset weight or count slider" oninput="syncWeightInputFromRange()">
+        <div id="pweightRangeLabels" class="weight-range-labels"></div>
+      </div>
+    </div>
     <datalist id="weightPresets"></datalist>
     <input id="pstock" type="number" min="0" step="1" placeholder="Stock">
     <select id="pcategory">
@@ -581,11 +1143,18 @@ td select {
     </select>
     <button onclick="addProduct()">Add Product</button>
   </div>
+  <div class="add-product-meta-row">
+    <label style="display:inline-flex;align-items:center;gap:6px;">
+      <span>Upload image (optional):</span>
+      <input id="pimageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+    </label>
+  </div>
 
   <div class="table-container">
     <table>
       <thead>
         <tr>
+          <th>Image</th>
           <th>Product</th>
           <th>Category</th>
           <th>Price (₹)</th>
@@ -603,6 +1172,75 @@ td select {
     </table>
   </div>
 </section>
+
+<!-- Manage Product Image Modal -->
+<div id="productImageModal" class="img-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="imgModalTitle">
+  <div class="img-modal-card">
+    <div class="img-modal-header">
+      <h3 id="imgModalTitle">Manage Product Image</h3>
+      <button type="button" id="imgModalCloseBtn" style="background:#475569;">Close</button>
+    </div>
+
+    <div class="img-modal-current">
+      <div id="imgModalCurrentPreview"></div>
+      <div id="imgModalCurrentMeta" class="img-modal-meta"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" id="imgModalRetryBtn">Retry Auto-Fetch</button>
+        <button type="button" id="imgModalRemoveBtn" style="background:#dc3545;">Remove Image</button>
+      </div>
+    </div>
+
+    <div id="imgModalMessage" class="img-modal-message" aria-live="polite"></div>
+
+    <div class="img-modal-search-bar">
+      <input id="imgModalQuery" type="text" placeholder="Product name / search query">
+      <button type="button" id="imgModalSearchBtn" style="background:#e8a020;color:#152932;">Search Images</button>
+    </div>
+
+    <div class="img-modal-upload-box">
+      <label style="font-size:12.5px;font-weight:700;color:#152932;">
+        Upload Custom Image (max 5 MB, JPG/PNG/WebP/GIF):
+        <input id="imgModalFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="display:block;margin-top:4px;">
+      </label>
+      <div id="imgModalUploadPreview" class="img-modal-upload-preview">
+        <img id="imgModalUploadPreviewImg" alt="Upload preview">
+        <button type="button" id="imgModalSaveUploadBtn" style="background:#16a34a;">Upload &amp; Save</button>
+      </div>
+    </div>
+
+    <div id="imgModalCandidates" class="img-candidates-grid"></div>
+  </div>
+</div>
+
+<!-- Bulk Image Fetch Modal -->
+<div id="bulkImageModal" class="img-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="bulkModalTitle">
+  <div class="img-modal-card">
+    <div class="img-modal-header">
+      <h3 id="bulkModalTitle">Bulk Fetch Product Images</h3>
+      <button type="button" id="bulkModalCloseBtn" style="background:#475569;">Close</button>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;font-size:13px;">
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+        <label><input type="checkbox" id="bulkSelectAll" checked> Select all</label>
+        <label><input type="checkbox" id="bulkIncludeExisting"> Include products with existing images</label>
+      </div>
+      <div id="bulkFetchSummary" style="color:#475569;font-weight:600;"></div>
+    </div>
+
+    <div class="bulk-progress-wrap"><div id="bulkFetchProgressBar" class="bulk-progress-bar"></div></div>
+    <div id="bulkFetchProgressText" style="font-size:12px;color:#475569;"></div>
+
+    <div id="bulkFetchList" class="bulk-item-list"></div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;">
+      <button type="button" id="bulkCancelBtn" disabled style="background:#64748b;">Cancel</button>
+      <button type="button" id="bulkRetryFailedBtn" disabled style="background:#d97706;">Retry Failed</button>
+      <button type="button" id="bulkStartBtn">Start Bulk Fetch</button>
+      <button type="button" id="bulkApproveBtn" disabled style="background:#16a34a;">Approve &amp; Apply</button>
+    </div>
+  </div>
+</div>
 
 <script src="env.js"></script>
 <script type="module" src="app.js"></script>
