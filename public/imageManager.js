@@ -37,10 +37,28 @@ const SOURCE_LABELS = {
 /**
  * Compresses & resizes an image File to WebP (max 1000px) using browser canvas.
  * Falls back to original file if canvas conversion is unsupported.
+ * Always keeps extension, contentType, and actual blob MIME type in sync.
  */
+function extFromMimeType(mimeType) {
+  switch (mimeType) {
+    case "image/webp":
+      return "webp";
+    case "image/png":
+      return "png";
+    case "image/gif":
+      return "gif";
+    case "image/jpeg":
+    case "image/jpg":
+      return "jpg";
+    default:
+      return "jpg";
+  }
+}
+
 async function compressImageToWebp(file, maxSize = 1000, quality = 0.84) {
-  if (!file || typeof document === "undefined" || !file.type.startsWith("image/")) {
-    return { blob: file, ext: "bin", contentType: file?.type || "application/octet-stream" };
+  if (!file || typeof document === "undefined" || !file.type?.startsWith("image/")) {
+    const contentType = file?.type || "application/octet-stream";
+    return { blob: file, ext: extFromMimeType(contentType), contentType };
   }
 
   // Skip re-encoding GIFs to preserve animation
@@ -48,8 +66,9 @@ async function compressImageToWebp(file, maxSize = 1000, quality = 0.84) {
     return { blob: file, ext: "gif", contentType: "image/gif" };
   }
 
+  let imgUrl = "";
   try {
-    const imgUrl = URL.createObjectURL(file);
+    imgUrl = URL.createObjectURL(file);
     const img = await new Promise((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
@@ -72,19 +91,29 @@ async function compressImageToWebp(file, maxSize = 1000, quality = 0.84) {
     canvas.width = Math.max(1, width);
     canvas.height = Math.max(1, height);
     const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Canvas 2D context is unavailable for image compression.");
+    }
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    URL.revokeObjectURL(imgUrl);
 
     const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", quality));
     if (blob && blob.size > 0) {
-      return { blob, ext: "webp", contentType: "image/webp" };
+      const actualType = blob.type || "image/webp";
+      // Some browsers silently fall back to image/png when WebP encoding is unsupported
+      if (["image/webp", "image/png", "image/jpeg"].includes(actualType)) {
+        return { blob, ext: extFromMimeType(actualType), contentType: actualType };
+      }
     }
   } catch (err) {
     console.warn("Image compression fallback to original file:", err);
+  } finally {
+    if (imgUrl) {
+      URL.revokeObjectURL(imgUrl);
+    }
   }
 
-  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-  return { blob: file, ext, contentType: file.type };
+  const fallbackType = file.type || "image/jpeg";
+  return { blob: file, ext: extFromMimeType(fallbackType), contentType: fallbackType };
 }
 
 function getEffectiveImageUrl(product) {
@@ -122,16 +151,76 @@ export function renderProductImageBadge(product, escapeHtml) {
   };
 }
 
+const IMAGE_REGISTRY_ENDPOINT = "/.netlify/functions/image-registry";
+const IMAGE_DRIVE_ENDPOINT = "/.netlify/functions/image-drive";
+const MIGRATION_BATCH_SIZE = 50;
+
+function isDriveStoragePath(storagePath) {
+  return typeof storagePath === "string" && storagePath.startsWith("gdrive:");
+}
+
+function isDriveUrl(url) {
+  if (!url || typeof url !== "string") return false;
+  return /drive\.google\.com|googleusercontent\.com/i.test(url);
+}
+
+async function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || "");
+      const commaIdx = result.indexOf(",");
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Could not read image data for upload."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function extractProductImageUrls(product) {
+  const urls = [];
+  const primary = getEffectiveImageUrl(product);
+  if (primary && isSafeHttpsUrl(primary)) {
+    urls.push(primary);
+  }
+  const extraLists = [product?.images, product?.image_urls];
+  for (const list of extraLists) {
+    if (!Array.isArray(list)) continue;
+    for (const entry of list) {
+      const candidate = typeof entry === "string" ? entry : entry?.imageUrl || entry?.url || "";
+      if (candidate && isSafeHttpsUrl(candidate) && !urls.includes(candidate)) {
+        urls.push(candidate);
+      }
+    }
+  }
+  return urls;
+}
+
+function buildRegistryRecordFromProduct(product, overrides = {}) {
+  const imageUrl = overrides.imageUrl ?? getEffectiveImageUrl(product);
+  return {
+    productId: String(product?.id || overrides.productId || "").trim(),
+    productName: String(overrides.productName ?? product?.name ?? "").trim(),
+    imageUrl: String(imageUrl || "").trim(),
+    storagePath: String(overrides.storagePath ?? product?.image_storage_path ?? "").trim(),
+    source: String(overrides.source ?? product?.image_source ?? (imageUrl ? IMAGE_SOURCE.LEGACY : "")).trim(),
+    sourceUrl: String(overrides.sourceUrl ?? product?.image_source_url ?? "").trim(),
+    attribution: String(overrides.attribution ?? product?.image_attribution ?? "").trim(),
+    license: String(overrides.license ?? product?.image_license ?? "").trim(),
+    status: String(overrides.status || "active").trim().toLowerCase(),
+    ...(overrides.replacePrimary !== undefined ? { replacePrimary: Boolean(overrides.replacePrimary) } : {}),
+  };
+}
+
 export function createImageManager({
   db,
-  storage,
   getInventory,
   escapeHtml,
   firestoreHelpers,
-  storageHelpers,
+  getAuthToken = null,
+  getAuthStatus = null,
 }) {
   const { doc, getDoc, setDoc, updateDoc } = firestoreHelpers;
-  const { ref, uploadBytes, getDownloadURL, deleteObject } = storageHelpers;
 
   let config = { ...DEFAULT_IMAGE_CONFIG };
   let activeProductId = null;
@@ -142,6 +231,11 @@ export function createImageManager({
   const bulkResults = new Map(); // productId -> { status, candidate, error, selected }
   let bulkIncludeExisting = false;
   let bulkSelectedIds = new Set();
+
+  // Google Sheets registry retry queue + migration state
+  const failedRegistryOps = new Map(); // opKey -> payload
+  let migrationRunning = false;
+  let migrationFailedRecords = [];
 
   async function loadConfig() {
     try {
@@ -212,35 +306,195 @@ export function createImageManager({
     el.dataset.type = type;
   }
 
-  async function deleteOldStorageImage(oldPath, newPath) {
-    if (!oldPath || oldPath === newPath || !storage) return;
-    try {
-      await deleteObject(ref(storage, oldPath));
-    } catch (err) {
-      // Ignore not-found errors during cleanup
-      if (err?.code !== "storage/object-not-found") {
-        console.warn("Could not remove obsolete image:", err);
+  async function callImageRegistry(payload, { retries = 2, trackFailure = true } = {}) {
+    const headers = { "Content-Type": "application/json" };
+    if (typeof getAuthToken === "function") {
+      try {
+        const token = await getAuthToken();
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+      } catch (err) {
+        return { ok: false, error: `Could not acquire auth token: ${err.message}`, status: 401 };
       }
+    }
+
+    const opKey =
+      payload?.action === "bulk_sync"
+        ? `bulk:${Date.now()}`
+        : `${payload?.action || "upsert"}:${payload?.productId || payload?.record?.productId || "unknown"}`;
+
+    let lastError = null;
+    let lastStatus = 0;
+
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      try {
+        const res = await fetch(IMAGE_REGISTRY_ENDPOINT, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(payload),
+        });
+        lastStatus = res.status;
+
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.ok !== false) {
+          if (trackFailure) failedRegistryOps.delete(opKey);
+          return { ok: true, status: res.status, data };
+        }
+
+        lastError = data?.details || data?.error || `HTTP ${res.status}`;
+        // Do not retry auth or validation errors
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+          break;
+        }
+      } catch (err) {
+        lastError = err?.message || "Network error contacting image registry.";
+      }
+
+      if (attempt < retries) {
+        const delayMs = 400 * 2 ** attempt;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+
+    if (trackFailure && payload?.action !== "bulk_sync") {
+      failedRegistryOps.set(opKey, payload);
+    }
+
+    return { ok: false, status: lastStatus, error: lastError || "Image registry sync failed." };
+  }
+
+  async function retryFailedRegistryOps() {
+    if (failedRegistryOps.size === 0) {
+      return { retried: 0, succeeded: 0, failed: 0 };
+    }
+    const entries = Array.from(failedRegistryOps.entries());
+    let succeeded = 0;
+    let failed = 0;
+
+    for (const [key, payload] of entries) {
+      const res = await callImageRegistry(payload, { retries: 1, trackFailure: false });
+      if (res.ok) {
+        failedRegistryOps.delete(key);
+        succeeded += 1;
+      } else {
+        failed += 1;
+      }
+    }
+    return { retried: entries.length, succeeded, failed };
+  }
+
+  async function callDriveApi(payload, { retries = 2 } = {}) {
+    const headers = { "Content-Type": "application/json" };
+    if (typeof getAuthToken === "function") {
+      try {
+        const token = await getAuthToken();
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+      } catch (err) {
+        return { ok: false, status: 401, error: `Could not acquire auth token: ${err.message}` };
+      }
+    }
+
+    let lastError = null;
+    let lastStatus = 0;
+
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      try {
+        const res = await fetch(IMAGE_DRIVE_ENDPOINT, {
+          method: payload?.action === "delete" ? "DELETE" : "POST",
+          headers,
+          body: JSON.stringify(payload),
+        });
+        lastStatus = res.status;
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.ok !== false) {
+          return { ok: true, status: res.status, data };
+        }
+        lastError = data?.error || `Google Drive request failed (HTTP ${res.status})`;
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+          break;
+        }
+      } catch (err) {
+        lastError = err?.message || "Network error contacting Google Drive endpoint.";
+      }
+
+      if (attempt < retries) {
+        await new Promise((resolve) => setTimeout(resolve, 450 * 2 ** attempt));
+      }
+    }
+
+    return { ok: false, status: lastStatus, error: lastError || "Google Drive operation failed." };
+  }
+
+  async function deleteOldStorageImage(productId, oldPath, newPath) {
+    if (!oldPath || oldPath === newPath) return;
+    if (!isDriveStoragePath(oldPath)) {
+      // Legacy non-Drive path (e.g. old Firebase Storage path); skip safely
+      return;
+    }
+    const res = await callDriveApi({ action: "delete", storagePath: oldPath }, { retries: 1 });
+    if (!res.ok) {
+      console.warn(`Could not delete old Google Drive image for ${productId}:`, res.error);
     }
   }
 
   async function uploadFileForProduct(productId, file) {
+    if (!productId || !String(productId).trim()) {
+      throw new Error("Cannot upload image: missing product ID.");
+    }
+
     const validation = validateImageFile(file);
     if (!validation.valid) {
       throw new Error(validation.error);
     }
 
     const compressed = await compressImageToWebp(file);
-    const storagePath = `product-images/products/${productId}/main-${Date.now()}.${compressed.ext}`;
-    const storageRef = ref(storage, storagePath);
+    if (!compressed?.blob || compressed.blob.size <= 0) {
+      throw new Error("Image compression produced an empty file. Please try another image.");
+    }
+    if (compressed.blob.size > 5 * 1024 * 1024) {
+      const mb = (compressed.blob.size / (1024 * 1024)).toFixed(2);
+      throw new Error(`Processed image is too large (${mb} MB). Maximum allowed size is 5 MB.`);
+    }
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(compressed.contentType)) {
+      throw new Error(`Unsupported processed image MIME type "${compressed.contentType}". Allowed: JPG, PNG, WebP, GIF.`);
+    }
 
-    await uploadBytes(storageRef, compressed.blob, {
-      contentType: compressed.contentType,
-      cacheControl: "public, max-age=31536000",
+    const dataBase64 = await blobToBase64(compressed.blob);
+    const fileName = `${productId}-main-${Date.now()}.${compressed.ext}`;
+    // Stable idempotency key prevents duplicate Drive uploads during retries
+    const idempotencyKey = `${productId}:${file.name}:${file.size}:${file.lastModified || 0}`;
+
+    const authStatus = typeof getAuthStatus === "function" ? getAuthStatus() : {};
+    const res = await callDriveApi({
+      action: "upload",
+      productId,
+      fileName,
+      mimeType: compressed.contentType,
+      dataBase64,
+      idempotencyKey,
     });
 
-    const downloadUrl = await getDownloadURL(storageRef);
-    return { downloadUrl, storagePath };
+    if (!res.ok || !res.data?.imageUrl || !res.data?.storagePath) {
+      console.error("[imageManager] Google Drive upload failed:", {
+        productId,
+        status: res.status,
+        error: res.error,
+        compressedSizeBytes: compressed.blob.size,
+        compressedContentType: compressed.contentType,
+        isAuthenticated: Boolean(authStatus?.signedIn),
+      });
+      throw new Error(res.error || "Google Drive upload failed.");
+    }
+
+    return {
+      downloadUrl: res.data.imageUrl,
+      storagePath: res.data.storagePath,
+      sourceUrl: res.data.sourceUrl || "",
+      fileId: res.data.fileId || "",
+    };
   }
 
   /**
@@ -267,7 +521,27 @@ export function createImageManager({
             isGeneric: false,
           })
         );
-        setImageToolbarStatus(`Uploaded image for "${productData.name}".`, "success");
+        const registryRes = await callImageRegistry({
+          action: "upsert",
+          replacePrimary: true,
+          record: buildRegistryRecordFromProduct(
+            { id: productId, ...productData },
+            {
+              imageUrl: downloadUrl,
+              storagePath,
+              source: IMAGE_SOURCE.MANUAL_UPLOAD,
+              status: "active",
+            }
+          ),
+        });
+        if (registryRes.ok) {
+          setImageToolbarStatus(`Uploaded & synced image for "${productData.name}".`, "success");
+        } else {
+          setImageToolbarStatus(
+            `Image uploaded for "${productData.name}", but Sheets sync failed (${registryRes.error}). Use Sync Existing Images to retry.`,
+            "warning"
+          );
+        }
       } catch (err) {
         console.warn("Manual upload on product creation failed:", err);
         setImageToolbarStatus(`Product saved, but image upload failed: ${err.message}. You can retry in Manage Image.`, "error");
@@ -299,7 +573,30 @@ export function createImageManager({
             isGeneric: chosen.kind === "generic",
           })
         );
-        setImageToolbarStatus(`Auto-matched packaging image for "${productData.name}" (${Math.round(chosen.confidence * 100)}%).`, "success");
+        const registryRes = await callImageRegistry({
+          action: "upsert",
+          replacePrimary: true,
+          record: buildRegistryRecordFromProduct(
+            { id: productId, ...productData },
+            {
+              imageUrl: chosen.imageUrl,
+              storagePath: "",
+              source: chosen.source,
+              sourceUrl: chosen.sourceUrl,
+              attribution: chosen.attribution,
+              license: chosen.license,
+              status: "active",
+            }
+          ),
+        });
+        if (registryRes.ok) {
+          setImageToolbarStatus(`Auto-matched & synced packaging image for "${productData.name}" (${Math.round(chosen.confidence * 100)}%).`, "success");
+        } else {
+          setImageToolbarStatus(
+            `Auto-matched packaging image for "${productData.name}" (${Math.round(chosen.confidence * 100)}%), but Sheets sync failed (${registryRes.error}).`,
+            "warning"
+          );
+        }
       } else {
         await updateDoc(doc(db, "inventory", productId), {
           image_match_status: result.status,
@@ -479,8 +776,28 @@ export function createImageManager({
                 isGeneric: chosen.kind === "generic",
               })
             );
-            await deleteOldStorageImage(oldPath, "");
-            setModalMessage("Image saved to product!", "success");
+            const registryRes = await callImageRegistry({
+              action: "upsert",
+              replacePrimary: true,
+              record: buildRegistryRecordFromProduct(product, {
+                imageUrl: chosen.imageUrl,
+                storagePath: "",
+                source: chosen.source,
+                sourceUrl: chosen.sourceUrl,
+                attribution: chosen.attribution,
+                license: chosen.license,
+                status: "active",
+              }),
+            });
+            if (registryRes.ok) {
+              await deleteOldStorageImage(product.id, oldPath, "");
+              setModalMessage("Image saved and synced to registry!", "success");
+            } else {
+              setModalMessage(
+                `Image saved to Firestore, but Sheets sync failed (${registryRes.error}). Old file kept safely.`,
+                "warning"
+              );
+            }
             const updated = {
               ...product,
               ...buildImageMetadataPatch({
@@ -586,11 +903,31 @@ export function createImageManager({
         isGeneric: false,
       });
       await updateDoc(doc(db, "inventory", product.id), patch);
-      await deleteOldStorageImage(oldPath, storagePath);
+
+      const registryRes = await callImageRegistry({
+        action: "upsert",
+        replacePrimary: true,
+        record: buildRegistryRecordFromProduct(product, {
+          imageUrl: downloadUrl,
+          storagePath,
+          source: IMAGE_SOURCE.MANUAL_UPLOAD,
+          status: "active",
+        }),
+      });
+
+      // Only delete old Storage image after both Firestore and registry update succeed
+      if (registryRes.ok) {
+        await deleteOldStorageImage(product.id, oldPath, storagePath);
+        setModalMessage("Custom image uploaded, saved & synced to registry!", "success");
+      } else {
+        setModalMessage(
+          `Image uploaded and saved to Firestore, but Sheets sync failed (${registryRes.error}). Previous file retained safely.`,
+          "warning"
+        );
+      }
 
       clearPendingUploadPreview();
       renderModalCurrentImage({ ...product, ...patch });
-      setModalMessage("Custom image uploaded and saved!", "success");
     } catch (err) {
       setModalMessage(`Upload failed: ${err.message}`, "error");
     } finally {
@@ -608,6 +945,13 @@ export function createImageManager({
 
     try {
       const oldPath = product.image_storage_path || "";
+      const oldUrl = getEffectiveImageUrl(product);
+      const registryRes = await callImageRegistry({
+        action: "deactivate",
+        productId: product.id,
+        storagePath: oldPath,
+        imageUrl: oldUrl,
+      });
       const patch = buildImageMetadataPatch({
         imageUrl: "",
         storagePath: "",
@@ -621,10 +965,17 @@ export function createImageManager({
         isGeneric: false,
       });
       await updateDoc(doc(db, "inventory", product.id), patch);
-      await deleteOldStorageImage(oldPath, "");
+      await deleteOldStorageImage(product.id, oldPath, "");
 
       renderModalCurrentImage({ ...product, ...patch });
-      setModalMessage("Image removed.", "success");
+      if (registryRes.ok) {
+        setModalMessage("Image removed and deactivated in registry.", "success");
+      } else {
+        setModalMessage(
+          `Image removed from Firestore & Storage, but Sheets update failed (${registryRes.error}).`,
+          "warning"
+        );
+      }
     } catch (err) {
       setModalMessage(`Failed to remove image: ${err.message}`, "error");
     }
@@ -800,6 +1151,7 @@ export function createImageManager({
     }
 
     let applied = 0;
+    const recordsToSync = [];
     for (const [id, result] of entries) {
       const product = (getInventory() || []).find(p => p.id === id);
       if (!product) continue;
@@ -822,14 +1174,289 @@ export function createImageManager({
             isGeneric: c.kind === "generic",
           })
         );
+        recordsToSync.push(
+          buildRegistryRecordFromProduct(product, {
+            imageUrl: c.imageUrl,
+            storagePath: "",
+            source: c.source,
+            sourceUrl: c.sourceUrl,
+            attribution: c.attribution,
+            license: c.license,
+            status: "active",
+            replacePrimary: true,
+          })
+        );
         applied += 1;
       } catch (err) {
         console.warn(`Failed applying image to ${id}:`, err);
       }
     }
 
-    setImageToolbarStatus(`Applied images to ${applied} product(s).`, "success");
+    if (recordsToSync.length > 0) {
+      const syncRes = await callImageRegistry({ action: "bulk_sync", records: recordsToSync });
+      if (syncRes.ok) {
+        setImageToolbarStatus(`Applied & synced images to ${applied} product(s).`, "success");
+      } else {
+        setImageToolbarStatus(
+          `Applied images to ${applied} product(s), but Sheets bulk sync failed (${syncRes.error}).`,
+          "warning"
+        );
+      }
+    } else {
+      setImageToolbarStatus(`Applied images to ${applied} product(s).`, "success");
+    }
     closeBulkModal();
+  }
+
+  /* ===================== PRODUCT DELETION HOOKS ===================== */
+
+  async function handleProductDeleted(product) {
+    if (!product?.id) return;
+    const oldPath = product.image_storage_path || "";
+    const oldUrl = getEffectiveImageUrl(product);
+    try {
+      if (oldUrl || oldPath) {
+        await callImageRegistry({
+          action: "deactivate",
+          productId: product.id,
+          storagePath: oldPath,
+          imageUrl: oldUrl,
+        });
+      }
+      if (oldPath) {
+        await deleteOldStorageImage(product.id, oldPath, "");
+      }
+    } catch (err) {
+      console.warn("Cleanup after product deletion failed:", err);
+    }
+  }
+
+  async function handleProductsDeleted(products = []) {
+    if (!Array.isArray(products) || products.length === 0) return;
+    await Promise.allSettled(products.map(p => handleProductDeleted(p)));
+  }
+
+  /* ===================== EXISTING IMAGE MIGRATION ===================== */
+
+  function collectMigrationRecords() {
+    const inventory = getInventory() || [];
+    const records = [];
+    for (const product of inventory) {
+      const urls = extractProductImageUrls(product);
+      if (urls.length === 0) continue;
+
+      urls.forEach((url, idx) => {
+        const isPrimary = idx === 0;
+        records.push(
+          buildRegistryRecordFromProduct(product, {
+            imageUrl: url,
+            storagePath: isPrimary ? product.image_storage_path || "" : "",
+            source: product.image_source || IMAGE_SOURCE.LEGACY,
+            sourceUrl: isPrimary ? product.image_source_url || "" : "",
+            attribution: isPrimary ? product.image_attribution || "" : "",
+            license: isPrimary ? product.image_license || "" : "",
+            status: "active",
+            replacePrimary: false,
+          })
+        );
+      });
+    }
+    return records;
+  }
+
+  function updateMigrationUi({ progress = 0, statusText = "", stats = null, errors = [] }) {
+    const bar = document.getElementById("migrationProgressBar");
+    const text = document.getElementById("migrationProgressText");
+    const summary = document.getElementById("migrationSummary");
+    const errorsEl = document.getElementById("migrationErrorsList");
+    const retryBtn = document.getElementById("migrationRetryBtn");
+
+    if (bar) bar.style.width = `${Math.max(0, Math.min(100, progress))}%`;
+    if (text && statusText) text.textContent = statusText;
+    if (summary && stats) {
+      summary.textContent = `Total: ${stats.total} • Created: ${stats.created} • Updated: ${stats.updated} • Skipped: ${stats.skipped} • Failed: ${stats.failed}`;
+    }
+    if (errorsEl) {
+      if (errors.length === 0) {
+        errorsEl.innerHTML = `<div class="img-modal-empty" style="padding:10px;">No errors.</div>`;
+      } else {
+        errorsEl.innerHTML = errors
+          .map(
+            (e) =>
+              `<div class="bulk-item-row" style="cursor:default;"><div class="bulk-item-main"><strong>${escapeHtml(e.productId || "Unknown")}</strong><small style="color:#b91c1c;">${escapeHtml(e.error || "Sync failed")}</small></div></div>`
+          )
+          .join("");
+      }
+    }
+    if (retryBtn) {
+      retryBtn.disabled = migrationRunning || migrationFailedRecords.length === 0;
+    }
+  }
+
+  function openMigrationModal() {
+    const modal = document.getElementById("imageMigrationModal");
+    if (!modal) return;
+    const records = collectMigrationRecords();
+    migrationFailedRecords = [];
+    updateMigrationUi({
+      progress: 0,
+      statusText: `Found ${records.length} image record(s) across inventory. External URLs will be imported into Google Drive and synced to Google Sheets.`,
+      stats: { total: records.length, created: 0, updated: 0, skipped: 0, failed: 0 },
+      errors: [],
+    });
+    modal.classList.add("is-open");
+  }
+
+  function closeMigrationModal() {
+    document.getElementById("imageMigrationModal")?.classList.remove("is-open");
+  }
+
+  async function runMigrationSync(overrideRecords = null) {
+    if (migrationRunning) return;
+    const records = overrideRecords || collectMigrationRecords();
+    if (records.length === 0) {
+      updateMigrationUi({
+        progress: 100,
+        statusText: "No product images found to synchronize.",
+        stats: { total: 0, created: 0, updated: 0, skipped: 0, failed: 0 },
+        errors: [],
+      });
+      return;
+    }
+
+    migrationRunning = true;
+    const startBtn = document.getElementById("migrationStartBtn");
+    const retryBtn = document.getElementById("migrationRetryBtn");
+    if (startBtn) startBtn.disabled = true;
+    if (retryBtn) retryBtn.disabled = true;
+
+    const stats = { total: records.length, created: 0, updated: 0, skipped: 0, failed: 0 };
+    const errors = [];
+    const nextFailed = [];
+    const readyForSheets = [];
+
+    // Step 1: Import accessible non-Drive external images into Google Drive
+    for (let i = 0; i < records.length; i += 1) {
+      const rec = records[i];
+      updateMigrationUi({
+        progress: Math.round(((i + 1) / (records.length * 2)) * 100),
+        statusText: `Checking/importing image ${i + 1}/${records.length} (${rec.productName || rec.productId})...`,
+        stats,
+        errors,
+      });
+
+      if (isDriveStoragePath(rec.storagePath) || isDriveUrl(rec.imageUrl)) {
+        readyForSheets.push(rec);
+        continue;
+      }
+
+      const importRes = await callDriveApi(
+        {
+          action: "import_url",
+          productId: rec.productId,
+          sourceUrl: rec.imageUrl,
+          fileName: `${rec.productId}-migrated-${Date.now()}.jpg`,
+        },
+        { retries: 1 }
+      );
+
+      if (!importRes.ok || !importRes.data?.imageUrl || !importRes.data?.storagePath) {
+        stats.failed += 1;
+        errors.push({
+          productId: rec.productId,
+          error: `Drive import failed: ${importRes.error || "unreachable source URL"}`,
+        });
+        nextFailed.push(rec);
+        continue;
+      }
+
+      const migratedRec = {
+        ...rec,
+        imageUrl: importRes.data.imageUrl,
+        storagePath: importRes.data.storagePath,
+        sourceUrl: rec.sourceUrl || rec.imageUrl,
+        replacePrimary: false,
+      };
+      readyForSheets.push(migratedRec);
+
+      // Update Firestore product reference with the new Drive image URL & storagePath
+      try {
+        await updateDoc(
+          doc(db, "inventory", rec.productId),
+          buildImageMetadataPatch({
+            imageUrl: migratedRec.imageUrl,
+            storagePath: migratedRec.storagePath,
+            source: migratedRec.source || IMAGE_SOURCE.LEGACY,
+            sourceUrl: migratedRec.sourceUrl,
+            attribution: migratedRec.attribution,
+            license: migratedRec.license,
+            matchStatus: MATCH_STATUS.MANUALLY_SELECTED,
+            matchConfidence: 1,
+            isManual: true,
+            isGeneric: false,
+          })
+        );
+      } catch (err) {
+        console.warn(`Could not update Firestore after Drive import for ${rec.productId}:`, err);
+      }
+    }
+
+    // Step 2: Sync all ready records to Google Sheets in batches
+    for (let i = 0; i < readyForSheets.length; i += MIGRATION_BATCH_SIZE) {
+      const chunk = readyForSheets.slice(i, i + MIGRATION_BATCH_SIZE);
+      const batchEnd = Math.min(i + chunk.length, readyForSheets.length);
+      updateMigrationUi({
+        progress: 50 + Math.round((batchEnd / Math.max(1, readyForSheets.length)) * 50),
+        statusText: `Syncing to Google Sheets (${i + 1}–${batchEnd} of ${readyForSheets.length})...`,
+        stats,
+        errors,
+      });
+
+      const res = await callImageRegistry(
+        { action: "bulk_sync", records: chunk },
+        { retries: 2, trackFailure: false }
+      );
+
+      if (res.ok && res.data?.stats) {
+        stats.created += Number(res.data.stats.created || 0);
+        stats.updated += Number(res.data.stats.updated || 0);
+        stats.skipped += Number(res.data.stats.skipped || 0);
+        stats.failed += Number(res.data.stats.failed || 0);
+
+        if (Array.isArray(res.data.errors)) {
+          for (const err of res.data.errors) {
+            errors.push(err);
+            const failedRec = chunk[err.index];
+            if (failedRec) nextFailed.push(failedRec);
+          }
+        }
+      } else {
+        stats.failed += chunk.length;
+        errors.push({
+          productId: `Sheets Batch ${i + 1}-${batchEnd}`,
+          error: res.error || "Batch sync failed.",
+        });
+        nextFailed.push(...chunk);
+      }
+    }
+
+    migrationFailedRecords = nextFailed;
+    migrationRunning = false;
+    if (startBtn) startBtn.disabled = false;
+
+    updateMigrationUi({
+      progress: 100,
+      statusText:
+        stats.failed > 0
+          ? `Sync finished with ${stats.failed} failed record(s). Click "Retry Failed" to try again.`
+          : `Sync completed successfully! (${stats.created} created, ${stats.updated} updated, ${stats.skipped} skipped)`,
+      stats,
+      errors,
+    });
+    setImageToolbarStatus(
+      `Drive + Sheets sync: ${stats.created} created, ${stats.updated} updated, ${stats.skipped} skipped, ${stats.failed} failed.`,
+      stats.failed > 0 ? "warning" : "success"
+    );
   }
 
   function wireDomEvents() {
@@ -875,6 +1502,15 @@ export function createImageManager({
     document.getElementById("imgModalFileInput")?.addEventListener("change", handleModalFileChange);
     document.getElementById("imgModalSaveUploadBtn")?.addEventListener("click", saveModalUpload);
     document.getElementById("imgModalRemoveBtn")?.addEventListener("click", removeCurrentImage);
+
+    document.getElementById("openSyncSheetsBtn")?.addEventListener("click", openMigrationModal);
+    document.getElementById("migrationCloseBtn")?.addEventListener("click", closeMigrationModal);
+    document.getElementById("migrationStartBtn")?.addEventListener("click", () => runMigrationSync());
+    document.getElementById("migrationRetryBtn")?.addEventListener("click", () => {
+      if (migrationFailedRecords.length > 0) {
+        runMigrationSync([...migrationFailedRecords]);
+      }
+    });
   }
 
   return {
@@ -886,7 +1522,12 @@ export function createImageManager({
     openManageModal,
     closeManageModal,
     openBulkModal,
+    openMigrationModal,
+    runMigrationSync,
+    retryFailedRegistryOps,
     handleNewProductCreated,
+    handleProductDeleted,
+    handleProductsDeleted,
     validateImageFile,
   };
 }

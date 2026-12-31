@@ -6,9 +6,6 @@ import {
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
 } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
-import {
-  getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject
-} from "https://www.gstatic.com/firebasejs/10.7.0/firebase-storage.js";
 import { createAdminNotificationsController } from "./adminNotifications.js";
 import { createImageManager, renderProductImageBadge } from "./imageManager.js";
 
@@ -69,21 +66,25 @@ function reportWriteError(action, error) {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
-const storage = getStorage(app);
 let ledgerUnsubscribe = null;
 
 const imageManager = createImageManager({
   db,
-  storage,
   getInventory: () => inventoryCache,
   escapeHtml,
   firestoreHelpers: { doc, getDoc, setDoc, updateDoc },
-  storageHelpers: { ref: storageRef, uploadBytes, getDownloadURL, deleteObject },
+  getAuthToken: async () => (auth.currentUser ? auth.currentUser.getIdToken() : null),
+  getAuthStatus: () => ({
+    signedIn: Boolean(auth.currentUser),
+    emailVerified: Boolean(auth.currentUser?.emailVerified),
+    isAdminEmail: auth.currentUser?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
+  }),
 });
 if (document.getElementById("inventoryList") && document.getElementById("productImageModal")) {
   imageManager.init();
 }
 window.openProductImageModal = (id) => imageManager.openManageModal(id);
+window.openImageMigrationModal = () => imageManager.openMigrationModal();
 
 /* LOGIN */
 window.login = () => {
@@ -854,8 +855,12 @@ window.restockProduct = async (id, currentStock) => {
 /* DELETE PRODUCT */
 window.deleteProduct = async (id) => {
   if (!confirm("Are you sure you want to delete this product?")) return;
+  const productSnapshot = (inventoryCache || []).find(p => p.id === id) || null;
   try {
     await deleteDoc(doc(db, "inventory", id));
+    if (productSnapshot && typeof imageManager?.handleProductDeleted === "function") {
+      await imageManager.handleProductDeleted(productSnapshot);
+    }
   } catch (err) {
     alert("Error deleting product: " + err.message);
   }
@@ -901,8 +906,13 @@ window.clearAllInventory = async () => {
     }
 
     const total = snap.size;
+    const deletedProducts = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
     const deletePromises = snap.docs.map(docSnap => deleteDoc(doc(db, "inventory", docSnap.id)));
     await Promise.all(deletePromises);
+
+    if (typeof imageManager?.handleProductsDeleted === "function") {
+      await imageManager.handleProductsDeleted(deletedProducts);
+    }
 
     alert(`Successfully deleted all ${total} products from the inventory.`);
   } catch (err) {
@@ -1602,7 +1612,11 @@ window.deleteProduct = async (id) => {
   if (!confirm("Delete this product permanently?")) return;
 
   try {
+    const productSnapshot = (inventoryCache || []).find(p => p.id === id) || null;
     await deleteDoc(doc(db, "inventory", id));
+    if (productSnapshot && typeof imageManager?.handleProductDeleted === "function") {
+      await imageManager.handleProductDeleted(productSnapshot);
+    }
     alert("Product deleted successfully");
   } catch (error) {
     reportWriteError("Delete product", error);

@@ -1112,9 +1112,14 @@ td select {
       <span id="imgThresholdValue" style="font-weight:700;min-width:34px;">78%</span>
       <button type="button" id="imgSaveConfigBtn">Save Mode</button>
     </div>
-    <button type="button" id="openBulkFetchBtn" style="background:#e8a020;color:#152932;">
-      ✨ Bulk Fetch Images
-    </button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <button type="button" id="openSyncSheetsBtn" style="background:#0f766e;color:#ffffff;">
+        🔄 Sync Existing Images to Google Drive + Sheets
+      </button>
+      <button type="button" id="openBulkFetchBtn" style="background:#e8a020;color:#152932;">
+        ✨ Bulk Fetch Images
+      </button>
+    </div>
     <div id="imageManagerStatus" class="img-toolbar-status" aria-live="polite"></div>
   </div>
 
@@ -1238,6 +1243,28 @@ td select {
       <button type="button" id="bulkRetryFailedBtn" disabled style="background:#d97706;">Retry Failed</button>
       <button type="button" id="bulkStartBtn">Start Bulk Fetch</button>
       <button type="button" id="bulkApproveBtn" disabled style="background:#16a34a;">Approve &amp; Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- Sync Existing Images to Google Sheets Modal -->
+<div id="imageMigrationModal" class="img-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="migrationModalTitle">
+  <div class="img-modal-card">
+    <div class="img-modal-header">
+      <h3 id="migrationModalTitle">Sync Existing Images to Google Drive + Sheets</h3>
+      <button type="button" id="migrationCloseBtn" style="background:#475569;">Close</button>
+    </div>
+
+    <div id="migrationSummary" style="font-size:13px;color:#334155;font-weight:600;margin-bottom:8px;"></div>
+    <div class="bulk-progress-wrap"><div id="migrationProgressBar" class="bulk-progress-bar"></div></div>
+    <div id="migrationProgressText" style="font-size:12px;color:#475569;margin-bottom:10px;"></div>
+
+    <div style="font-size:12px;font-weight:700;color:#152932;margin-bottom:4px;">Failed / Skipped Details</div>
+    <div id="migrationErrorsList" class="bulk-item-list" style="max-height:220px;"></div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;">
+      <button type="button" id="migrationRetryBtn" disabled style="background:#d97706;">Retry Failed</button>
+      <button type="button" id="migrationStartBtn" style="background:#0f766e;">Start Sync</button>
     </div>
   </div>
 </div>
