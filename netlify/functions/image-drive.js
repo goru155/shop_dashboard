@@ -139,23 +139,33 @@ function isSafeHttpsUrl(rawUrl) {
   }
 }
 
-function getConfig() {
-  const firebaseProjectId = String(
-    process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || ""
-  ).trim();
-  const adminEmail = String(
-    process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || ""
-  )
+function normalizeEnvValue(raw) {
+  return String(raw || "")
     .trim()
-    .toLowerCase();
-  const folderId = String(process.env.GOOGLE_DRIVE_FOLDER_ID || "").trim();
+    .replace(/^['"]+|['"]+$/g, "")
+    .trim();
+}
 
-  const oauthClientId = String(process.env.GOOGLE_DRIVE_CLIENT_ID || "").trim();
-  const oauthClientSecret = String(process.env.GOOGLE_DRIVE_CLIENT_SECRET || "").trim();
-  const oauthRefreshToken = String(process.env.GOOGLE_DRIVE_REFRESH_TOKEN || "").trim();
+function getConfig() {
+  const rawFirebaseProjectId = normalizeEnvValue(process.env.FIREBASE_PROJECT_ID);
+  const rawViteFirebaseProjectId = normalizeEnvValue(process.env.VITE_FIREBASE_PROJECT_ID);
+  const firebaseProjectId = rawFirebaseProjectId || rawViteFirebaseProjectId;
+  const firebaseProjectIdSource = rawFirebaseProjectId
+    ? "FIREBASE_PROJECT_ID"
+    : rawViteFirebaseProjectId
+      ? "VITE_FIREBASE_PROJECT_ID"
+      : "none";
+  const adminEmail = normalizeEnvValue(
+    process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL
+  ).toLowerCase();
+  const folderId = normalizeEnvValue(process.env.GOOGLE_DRIVE_FOLDER_ID);
 
-  const appsScriptUrl = String(process.env.GOOGLE_DRIVE_APPS_SCRIPT_URL || "").trim();
-  const appsScriptSecret = String(process.env.GOOGLE_DRIVE_APPS_SCRIPT_SECRET || "").trim();
+  const oauthClientId = normalizeEnvValue(process.env.GOOGLE_DRIVE_CLIENT_ID);
+  const oauthClientSecret = normalizeEnvValue(process.env.GOOGLE_DRIVE_CLIENT_SECRET);
+  const oauthRefreshToken = normalizeEnvValue(process.env.GOOGLE_DRIVE_REFRESH_TOKEN);
+
+  const appsScriptUrl = normalizeEnvValue(process.env.GOOGLE_DRIVE_APPS_SCRIPT_URL);
+  const appsScriptSecret = normalizeEnvValue(process.env.GOOGLE_DRIVE_APPS_SCRIPT_SECRET);
 
   let serviceAccount = null;
   const rawSA = String(process.env.GOOGLE_SERVICE_ACCOUNT_JSON || "").trim();
@@ -181,6 +191,7 @@ function getConfig() {
 
   return {
     firebaseProjectId,
+    firebaseProjectIdSource,
     adminEmail,
     folderId,
     authMode,
@@ -269,17 +280,56 @@ async function verifyAdminAuth(event, config) {
   }
 
   const nowSec = Math.floor(Date.now() / 1000);
+  const expectedIssuer = `https://securetoken.google.com/${config.firebaseProjectId}`;
   if (payload.aud !== config.firebaseProjectId) {
-    return { ok: false, statusCode: 401, error: "Invalid token audience." };
+    console.warn("[image-drive] Auth check failed", {
+      stage: "firebase_id_token_verification",
+      reason: "audience_mismatch",
+      expectedProjectId: config.firebaseProjectId,
+      expectedSource: config.firebaseProjectIdSource,
+      tokenAud: typeof payload.aud === "string" ? payload.aud : null,
+      tokenIss: typeof payload.iss === "string" ? payload.iss : null,
+    });
+    return {
+      ok: false,
+      statusCode: 401,
+      stage: "firebase_id_token_verification",
+      error: `Invalid token audience: token is for "${payload.aud || "unknown"}", server ${config.firebaseProjectIdSource} is "${config.firebaseProjectId}". Update FIREBASE_PROJECT_ID in Netlify to match your Firebase project.`,
+    };
   }
-  if (payload.iss !== `https://securetoken.google.com/${config.firebaseProjectId}`) {
-    return { ok: false, statusCode: 401, error: "Invalid token issuer." };
+  if (payload.iss !== expectedIssuer) {
+    console.warn("[image-drive] Auth check failed", {
+      stage: "firebase_id_token_verification",
+      reason: "issuer_mismatch",
+      expectedIssuer,
+      tokenIss: typeof payload.iss === "string" ? payload.iss : null,
+    });
+    return {
+      ok: false,
+      statusCode: 401,
+      stage: "firebase_id_token_verification",
+      error: "Invalid token issuer.",
+    };
   }
   if (!payload.sub || typeof payload.sub !== "string") {
-    return { ok: false, statusCode: 401, error: "Invalid token subject." };
+    return {
+      ok: false,
+      statusCode: 401,
+      stage: "firebase_id_token_verification",
+      error: "Invalid token subject.",
+    };
   }
   if (typeof payload.exp !== "number" || payload.exp <= nowSec) {
-    return { ok: false, statusCode: 401, error: "Authentication token has expired." };
+    console.warn("[image-drive] Auth check failed", {
+      stage: "firebase_id_token_verification",
+      reason: "token_expired",
+    });
+    return {
+      ok: false,
+      statusCode: 401,
+      stage: "firebase_id_token_verification",
+      error: "Authentication token has expired.",
+    };
   }
 
   let certs;
@@ -349,6 +399,10 @@ async function getDriveAccessToken(config) {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
+      console.error("[image-drive] Google OAuth2 refresh failed", {
+        stage: "google_oauth_token_exchange",
+        httpStatus: res.status,
+      });
       throw new Error(`Drive OAuth2 refresh failed (HTTP ${res.status}): ${text.slice(0, 200)}`);
     }
     const data = await res.json();
@@ -557,7 +611,11 @@ export async function handler(event) {
 
   const authResult = await verifyAdminAuth(event, config);
   if (!authResult.ok) {
-    return jsonResponse(authResult.statusCode, { ok: false, error: authResult.error });
+    return jsonResponse(authResult.statusCode, {
+      ok: false,
+      stage: authResult.stage || "firebase_id_token_verification",
+      error: authResult.error,
+    });
   }
 
   let body = {};

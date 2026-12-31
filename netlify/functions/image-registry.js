@@ -106,18 +106,28 @@ function sanitizeText(value, maxLen = 500) {
   return String(value).replace(/\r|\n/g, " ").trim().slice(0, maxLen);
 }
 
-function getConfig() {
-  const spreadsheetId = String(process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "").trim();
-  const rawServiceAccount = String(process.env.GOOGLE_SERVICE_ACCOUNT_JSON || "").trim();
-  const firebaseProjectId = String(
-    process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || ""
-  ).trim();
-  const adminEmail = String(
-    process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || ""
-  )
+function normalizeEnvValue(raw) {
+  return String(raw || "")
     .trim()
-    .toLowerCase();
-  const configuredSheetName = String(process.env.GOOGLE_SHEETS_SHEET_NAME || "").trim();
+    .replace(/^['"]+|['"]+$/g, "")
+    .trim();
+}
+
+function getConfig() {
+  const spreadsheetId = normalizeEnvValue(process.env.GOOGLE_SHEETS_SPREADSHEET_ID);
+  const rawServiceAccount = String(process.env.GOOGLE_SERVICE_ACCOUNT_JSON || "").trim();
+  const rawFirebaseProjectId = normalizeEnvValue(process.env.FIREBASE_PROJECT_ID);
+  const rawViteFirebaseProjectId = normalizeEnvValue(process.env.VITE_FIREBASE_PROJECT_ID);
+  const firebaseProjectId = rawFirebaseProjectId || rawViteFirebaseProjectId;
+  const firebaseProjectIdSource = rawFirebaseProjectId
+    ? "FIREBASE_PROJECT_ID"
+    : rawViteFirebaseProjectId
+      ? "VITE_FIREBASE_PROJECT_ID"
+      : "none";
+  const adminEmail = normalizeEnvValue(
+    process.env.ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL
+  ).toLowerCase();
+  const configuredSheetName = normalizeEnvValue(process.env.GOOGLE_SHEETS_SHEET_NAME);
 
   let serviceAccount = null;
   if (rawServiceAccount) {
@@ -135,6 +145,7 @@ function getConfig() {
     spreadsheetId,
     serviceAccount,
     firebaseProjectId,
+    firebaseProjectIdSource,
     adminEmail,
     configuredSheetName,
   };
@@ -236,10 +247,34 @@ async function verifyAdminAuth(event, config) {
   const expectedIssuer = `https://securetoken.google.com/${config.firebaseProjectId}`;
 
   if (payload.aud !== config.firebaseProjectId) {
-    return { ok: false, statusCode: 401, error: "Invalid token audience." };
+    console.warn("[image-registry] Auth check failed", {
+      stage: "firebase_id_token_verification",
+      reason: "audience_mismatch",
+      expectedProjectId: config.firebaseProjectId,
+      expectedSource: config.firebaseProjectIdSource,
+      tokenAud: typeof payload.aud === "string" ? payload.aud : null,
+      tokenIss: typeof payload.iss === "string" ? payload.iss : null,
+    });
+    return {
+      ok: false,
+      statusCode: 401,
+      stage: "firebase_id_token_verification",
+      error: `Invalid token audience: token is for "${payload.aud || "unknown"}", server ${config.firebaseProjectIdSource} is "${config.firebaseProjectId}". Update FIREBASE_PROJECT_ID in Netlify to match your Firebase project.`,
+    };
   }
   if (payload.iss !== expectedIssuer) {
-    return { ok: false, statusCode: 401, error: "Invalid token issuer." };
+    console.warn("[image-registry] Auth check failed", {
+      stage: "firebase_id_token_verification",
+      reason: "issuer_mismatch",
+      expectedIssuer,
+      tokenIss: typeof payload.iss === "string" ? payload.iss : null,
+    });
+    return {
+      ok: false,
+      statusCode: 401,
+      stage: "firebase_id_token_verification",
+      error: "Invalid token issuer.",
+    };
   }
   if (!payload.sub || typeof payload.sub !== "string") {
     return { ok: false, statusCode: 401, error: "Invalid token subject." };
